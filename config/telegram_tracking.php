@@ -21,7 +21,7 @@ return [
     'retry_seconds' => 300,
     'max_failure_exponent' => 10,
     'lease_seconds' => 300,
-    'validation_cache_seconds' => 300,
+    'validation_timeout_seconds' => 120,
     'queue' => [
         'connection' => env('TELEGRAM_TRACKING_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database')),
         'name' => env('TELEGRAM_TRACKING_QUEUE', 'telegram-tracking'),

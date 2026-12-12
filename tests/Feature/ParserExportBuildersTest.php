@@ -143,7 +143,7 @@ class ParserExportBuildersTest extends TestCase
                     'parentCommentId' => 'c1',
                     'threadId' => 't1',
                     'author' => 'Carol',
-                    'authorChannelUrl' => 'https://youtube.com/@carol',
+                    'authorChannelUrl' => '',
                     'text' => 'Reply two',
                     'likeCount' => 4,
                     'publishedAt' => '2026-08-04T18:00:00Z',
@@ -186,6 +186,24 @@ class ParserExportBuildersTest extends TestCase
         ])[0]);
         $this->assertSame('2026-10-02 07:00:00', $summary['First published at']);
         $this->assertSame('2026-10-02 08:30:00', $summary['Last published at']);
+    }
+
+    public function test_telegram_excel_uses_the_download_locale_and_keeps_unknown_legacy_labels(): void
+    {
+        $builder = app(TelegramParserExportBuilder::class);
+        foreach (['en' => 'Photo', 'ru' => 'Фото'] as $locale => $photo) {
+            app()->setLocale($locale);
+            $sheets = $builder->buildSheets(['messages' => [
+                ['media' => ['type' => 'photo', 'label' => 'old label'], 'gifts' => ['hasGift' => true]],
+                ['media' => ['type' => 'unknown', 'label' => 'legacy']],
+                ['media' => ['label' => 'label only']],
+                ['media' => ['type' => 'future_type']],
+                [],
+            ]]);
+            $this->assertSame($locale === 'ru' ? 'да' : 'yes', $sheets[1]->rows[0][9]);
+            $this->assertSame($locale === 'ru' ? 'нет' : 'no', $sheets[1]->rows[1][9]);
+            $this->assertSame([$photo, 'legacy', 'label only', 'future_type', ''], array_column($sheets[1]->rows, 11));
+        }
     }
 
     public function test_telegram_export_builder_includes_messages_comments_and_reactions(): void

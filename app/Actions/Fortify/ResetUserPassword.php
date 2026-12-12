@@ -12,6 +12,8 @@ class ResetUserPassword implements ResetsUserPasswords
 {
     use PasswordValidationRules;
 
+    public function __construct(private readonly UserNotificationService $notifications) {}
+
     /**
      * Validate and reset the user's forgotten password.
      *
@@ -27,7 +29,7 @@ class ResetUserPassword implements ResetsUserPasswords
             'password' => $input['password'],
         ])->save();
 
-        app(UserNotificationService::class)->sendPasswordChanged(
+        $this->notifications->sendPasswordChanged(
             user: $user,
             source: 'password_reset',
         );

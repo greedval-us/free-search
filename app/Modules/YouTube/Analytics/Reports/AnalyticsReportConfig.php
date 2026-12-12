@@ -7,9 +7,15 @@ use App\Support\Reports\Scheduling\SocialReportConfig;
 
 final class AnalyticsReportConfig extends SocialReportConfig
 {
-    public const MODULE = 'youtube';
+    public static function moduleKey(): string
+    {
+        return 'youtube';
+    }
 
-    public const SCHEDULE = YouTubeAnalyticsSchedule::class;
+    public static function scheduleModel(): string
+    {
+        return YouTubeAnalyticsSchedule::class;
+    }
 
     public static function error(string $reason): AnalyticsReportException
     {

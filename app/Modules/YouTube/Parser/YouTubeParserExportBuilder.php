@@ -35,7 +35,7 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
         $comments = is_array($payload['commentsIndex'] ?? null) ? $payload['commentsIndex'] : [];
         $replies = is_array($payload['repliesIndex'] ?? null) ? $payload['repliesIndex'] : [];
         $videoId = (string) ($payload['videoId'] ?? '');
-        [$firstPublishedAt, $lastPublishedAt] = $this->publishedAtBounds($comments, $replies);
+        $summary = YouTubeParserSummary::fromRows($comments, $replies, $this->config->timezone());
 
         return new SheetDefinition(
             title: (string) __('exports.youtube.sheets.summary'),
@@ -47,12 +47,12 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
                 [(string) __('exports.youtube.summary.video_url'), $this->videoUrl($videoId)],
                 [(string) __('exports.youtube.summary.comments'), (int) ($payload['commentsCount'] ?? 0)],
                 [(string) __('exports.youtube.summary.replies'), (int) ($payload['repliesCount'] ?? 0)],
-                [(string) __('exports.youtube.summary.unique_authors'), $this->countUniqueAuthors($comments, $replies)],
-                [(string) __('exports.youtube.summary.comments_with_replies'), $this->countCommentsWithReplies($comments)],
-                [(string) __('exports.youtube.summary.total_comment_likes'), $this->sumIntField($comments, 'likeCount')],
-                [(string) __('exports.youtube.summary.total_reply_likes'), $this->sumIntField($replies, 'likeCount')],
-                [(string) __('exports.youtube.summary.first_published_at'), $firstPublishedAt],
-                [(string) __('exports.youtube.summary.last_published_at'), $lastPublishedAt],
+                [(string) __('exports.youtube.summary.unique_authors'), $summary->uniqueAuthors],
+                [(string) __('exports.youtube.summary.comments_with_replies'), $summary->commentsWithReplies],
+                [(string) __('exports.youtube.summary.total_comment_likes'), $summary->commentLikes],
+                [(string) __('exports.youtube.summary.total_reply_likes'), $summary->replyLikes],
+                [(string) __('exports.youtube.summary.first_published_at'), $summary->firstPublishedAt],
+                [(string) __('exports.youtube.summary.last_published_at'), $summary->lastPublishedAt],
                 [(string) __('exports.youtube.summary.generated_at'), Carbon::now($this->config->timezone())->toDateTimeString()],
             ],
             columnWidths: [
@@ -172,90 +172,6 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $comments
-     * @param  array<int, array<string, mixed>>  $replies
-     */
-    private function countUniqueAuthors(array $comments, array $replies): int
-    {
-        $authors = [];
-
-        foreach ([$comments, $replies] as $items) {
-            foreach ($items as $item) {
-                $key = trim((string) ($item['authorChannelUrl'] ?? $item['author'] ?? ''));
-
-                if ($key !== '') {
-                    $authors[$key] = true;
-                }
-            }
-        }
-
-        return count($authors);
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $comments
-     */
-    private function countCommentsWithReplies(array $comments): int
-    {
-        $count = 0;
-
-        foreach ($comments as $comment) {
-            if ((int) ($comment['replyCount'] ?? 0) > 0) {
-                $count++;
-            }
-        }
-
-        return $count;
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function sumIntField(array $items, string $field): int
-    {
-        $total = 0;
-
-        foreach ($items as $item) {
-            $total += (int) ($item[$field] ?? 0);
-        }
-
-        return $total;
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $comments
-     * @param  array<int, array<string, mixed>>  $replies
-     * @return array{string, string}
-     */
-    private function publishedAtBounds(array $comments, array $replies): array
-    {
-        $first = $last = null;
-        foreach ([$comments, $replies] as $items) {
-            foreach ($items as $item) {
-                $value = trim((string) ($item['publishedAt'] ?? ''));
-                if ($value === '') {
-                    continue;
-                }
-
-                try {
-                    $publishedAt = Carbon::parse($value, $this->config->timezone());
-                } catch (\Throwable) {
-                    continue;
-                }
-
-                if ($first === null || $publishedAt < $first) {
-                    $first = $publishedAt;
-                }
-                if ($last === null || $publishedAt >= $last) {
-                    $last = $publishedAt;
-                }
-            }
-        }
-
-        return [$first?->toDateTimeString() ?? '', $last?->toDateTimeString() ?? ''];
     }
 
     private function videoUrl(string $videoId): string

@@ -9,6 +9,7 @@ use App\MoonShine\Resources\AppUser\AppUserResource;
 use App\MoonShine\Resources\Shared\Pages\AdminIndexPage;
 use App\MoonShine\Resources\SubscriptionActivationToken\SubscriptionActivationTokenResource;
 use App\MoonShine\Resources\UserSubscription\Pages\UserSubscriptionIndexPage;
+use App\Support\Access\Enums\AccountPlan;
 use Illuminate\Database\Eloquent\Builder;
 use MoonShine\Contracts\UI\FieldContract;
 use MoonShine\Laravel\Fields\Relationships\BelongsTo;
@@ -96,8 +97,8 @@ final class SubscriptionActivationTokenIndexPage extends AdminIndexPage
     private static function planBadge(string $plan): string
     {
         return match ($plan) {
-            User::SUBSCRIPTION_PLAN_PRO => 'success',
-            User::SUBSCRIPTION_PLAN_PLUS => 'warning',
+            AccountPlan::Pro->value => 'success',
+            AccountPlan::Plus->value => 'warning',
             default => 'gray',
         };
     }
@@ -107,8 +108,8 @@ final class SubscriptionActivationTokenIndexPage extends AdminIndexPage
         return array_intersect_key(
             UserSubscriptionIndexPage::planOptions(),
             array_flip([
-                User::SUBSCRIPTION_PLAN_PLUS,
-                User::SUBSCRIPTION_PLAN_PRO,
+                AccountPlan::Plus->value,
+                AccountPlan::Pro->value,
             ])
         );
     }

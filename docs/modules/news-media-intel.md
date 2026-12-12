@@ -36,6 +36,8 @@ HTML доступен на русском и английском. Текст э
 
 ## Architecture
 
+`SearxngSearchClient` загружает и проверяет каждую страницу отдельно. Для каждого поиска `SearxngSearchSummary` ведёт счётчики, объединяет сведения о движках и собирает подсказки, исправления, ответы и справки. `SearxngResultMapper` задаёт общие ограничения для одной страницы и всего поиска.
+
 `NewsMediaIntelController` и `NewsMarketingAnalyticsController` получают проверенные DTO из Form Requests. Общий `HasNewsSearchFilters` задаёт разрешённые фильтры. `SearxngSearchClientInterface::search` возвращает `NewsSearchResultDTO`: документы, покрытие, подсказки, исправления, ответы и справки. `SearxngNewsFeedFetcher` сохраняет прежний контракт `NewsFeedFetcherInterface::fetchAll` как адаптер.
 
 `NewsMediaIntelService` строит поисковую сводку. `NewsMarketingAnalyticsService` выполняет веб-поиск и поиск новостей с единым сроком завершения, объединяет документы и вызывает `MarketingBrandComparison`, `MarketingContentAnalyzer` и `MarketingVisibility`. Ссылки и наблюдаемые номера отдельных веб-страниц сохраняются до анализа присутствия домена. Дубликаты обогащаются объединёнными движками и категориями.

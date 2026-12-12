@@ -82,6 +82,7 @@ final class TelegramAnalyticsPostMetricsBuilder
             'forwards' => $messageMetrics['forwards'],
             'replies' => $messageMetrics['replies'],
             'reactions' => $messageMetrics['reactions'],
+            'mediaType' => $item['media']['type'] ?? null,
             'mediaLabel' => $item['media']['label'] ?? null,
             'score' => round($score, 2),
         ];

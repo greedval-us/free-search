@@ -34,6 +34,10 @@ Route::prefix('telegram')->name('telegram.')->group(function (): void {
         Route::get('/', [TelegramTrackingController::class, 'index'])->middleware(RouteThrottle::PARSER_STATUS)->name('index');
         Route::post('validate', [TelegramTrackingController::class, 'validateGroups'])->middleware(RouteThrottle::TELEGRAM_TRACKING_VALIDATION)->name('validate');
         Route::post('/', [TelegramTrackingController::class, 'store'])->middleware(RouteThrottle::TELEGRAM_TRACKING_VALIDATION)->name('store');
+        Route::get('operations/{operation}', [TelegramTrackingController::class, 'status'])
+            ->whereUuid('operation')
+            ->middleware(RouteThrottle::PARSER_STATUS.',tracking-poll')
+            ->name('status');
         Route::patch('{tracking}', [TelegramTrackingController::class, 'change'])->whereNumber('tracking')->middleware(RouteThrottle::PARSER_CONTROL)->name('change');
         Route::get('{tracking}/messages', [TelegramTrackingController::class, 'messages'])->whereNumber('tracking')->middleware(RouteThrottle::PARSER_STATUS)->name('messages');
         Route::get('{tracking}/export/{format}', [TelegramTrackingController::class, 'download'])->whereNumber('tracking')->whereIn('format', ['xlsx', 'json'])->middleware(RouteThrottle::PARSER_DOWNLOAD)->name('download');

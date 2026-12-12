@@ -58,6 +58,26 @@ class FeatureUsageConcurrencyTest extends TestCase
         }
     }
 
+    public function test_parallel_saves_create_only_one_dashboard_query_for_the_same_log(): void
+    {
+        $this->useDedicatedDatabase();
+        $user = User::factory()->create();
+        $log = $user->requestLogs()->create([
+            'method' => 'GET', 'path' => 'youtube/search/videos', 'module_key' => 'youtube',
+            'query_preview' => 'search', 'request_data' => ['q' => 'search'],
+        ]);
+
+        try {
+            $operations = array_fill(0, 6, ['saved-query', (string) $log->id]);
+            $this->runWorkers($user, $operations, now('UTC')->toIso8601String());
+            $this->assertSame(1, $user->savedQueries()->count());
+        } finally {
+            $log->delete();
+            $user->delete();
+            DB::disconnect('quota_concurrency');
+        }
+    }
+
     private function useDedicatedDatabase(): void
     {
         $configuration = QuotaConcurrencyDatabase::configuration();

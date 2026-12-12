@@ -23,11 +23,13 @@
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
+        "larastan/larastan": "^3.0",
         "laravel/pail": "^1.2.5",
         "laravel/pint": "^1.27",
         "laravel/sail": "^1.53",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.9",
+        "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^12.5.12"
     },
     "autoload": {
@@ -61,11 +63,15 @@
         "lint:check": [
             "pint --parallel --test"
         ],
+        "analyse": [
+            "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G"
+        ],
         "ci:check": [
             "Composer\\Config::disableProcessTimeout",
             "npm run lint:check",
             "npm run format:check",
             "npm run types:check",
+            "@analyse",
             "@test"
         ],
         "test": [

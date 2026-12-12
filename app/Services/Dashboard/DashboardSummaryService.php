@@ -4,11 +4,13 @@ namespace App\Services\Dashboard;
 
 use App\Models\RequestLog;
 use App\Support\Dashboard\DashboardModuleRegistry;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 class DashboardSummaryService
 {
+    private const MODULE_LIMIT = 12;
+
     public function __construct(
         private readonly DashboardModuleRegistry $moduleRegistry,
     ) {}
@@ -17,93 +19,55 @@ class DashboardSummaryService
      * @param  Builder<RequestLog>  $query
      * @return array<string, int>
      */
-    public function buildSummary($query): array
+    public function buildSummary(Builder $query, CarbonImmutable $now): array
     {
-        $now = now();
-
-        return [
-            'total_actions' => (clone $query)->count(),
-            'actions_last_7_days' => (clone $query)->where('created_at', '>=', $now->copy()->subDays(7))->count(),
-            'actions_last_30_days' => (clone $query)->where('created_at', '>=', $now->copy()->subDays(30))->count(),
-            'active_days_last_30_days' => (clone $query)
-                ->where('created_at', '>=', $now->copy()->subDays(30))
-                ->selectRaw('DATE(created_at) as day')
-                ->groupBy('day')
-                ->get()
-                ->count(),
-        ];
-    }
-
-    /**
-     * @param  Builder<RequestLog>  $query
-     * @return array<string, mixed>|null
-     */
-    public function buildFavoriteModule($query): ?array
-    {
-        $record = (clone $query)
-            ->selectRaw('module_key, COUNT(*) as total')
-            ->groupBy('module_key')
-            ->orderByDesc('total')
+        $weekStart = DashboardPeriod::Last7Days->start($now);
+        $monthStart = DashboardPeriod::Last30Days->start($now);
+        $counts = $query->toBase()
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS weekly', [$weekStart])
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS monthly', [$monthStart])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN created_at >= ? THEN DATE(created_at) END) AS active_days', [$monthStart])
             ->first();
 
-        if (! $record instanceof RequestLog || ! is_string($record->module_key)) {
-            return null;
-        }
-
         return [
-            'key' => $record->module_key,
-            'total' => (int) $record->getAttribute('total'),
+            'total_actions' => (int) $counts->total,
+            'actions_last_7_days' => (int) $counts->weekly,
+            'actions_last_30_days' => (int) $counts->monthly,
+            'active_days_last_30_days' => (int) $counts->active_days,
         ];
     }
 
     /**
      * @param  Builder<RequestLog>  $query
-     * @param  array<string, bool>  $pinnedLookup
-     * @return array<int, array<string, mixed>>
+     * @param  array<int, string>  $pinnedModules
+     * @return array{favorite_module: array{key: string, total: int}|null, modules: list<array<string, mixed>>}
      */
-    public function buildModuleCards($query, array $pinnedLookup): array
+    public function buildModules(Builder $query, array $pinnedModules): array
     {
-        $rows = (clone $query)
-            ->selectRaw('module_key, COUNT(*) as total, MAX(created_at) as last_at')
+        $rows = $query->toBase()
+            ->selectRaw('module_key, COUNT(*) AS total, MAX(created_at) AS last_at')
             ->groupBy('module_key')
             ->orderByDesc('total')
-            ->limit(12)
-            ->get()
-            ->map(function (RequestLog $record) use ($pinnedLookup): array {
-                $moduleKey = is_string($record->module_key) ? $record->module_key : 'unknown';
+            ->orderBy('module_key')
+            ->limit(self::MODULE_LIMIT)
+            ->get();
 
-                return [
-                    'key' => $moduleKey,
-                    'count' => (int) $record->getAttribute('total'),
-                    'last_at' => $this->toIsoDateTime($record->getAttribute('last_at')),
-                    'url' => $this->moduleRegistry->resolveUrl($moduleKey),
-                    'is_pinned' => (bool) ($pinnedLookup[$moduleKey] ?? false),
-                ];
-            })
-            ->values()
-            ->all();
+        $favorite = $rows->first();
+        $cards = $rows->map(fn (object $row): array => [
+            'key' => $row->module_key,
+            'count' => (int) $row->total,
+            'last_at' => CarbonImmutable::parse($row->last_at)->toIso8601String(),
+            'url' => $this->moduleRegistry->resolveUrl($row->module_key),
+            'is_pinned' => in_array($row->module_key, $pinnedModules, true),
+        ]);
 
-        usort($rows, function (array $a, array $b): int {
-            if ((bool) $a['is_pinned'] !== (bool) $b['is_pinned']) {
-                return (bool) $a['is_pinned'] ? -1 : 1;
-            }
-
-            return (int) $b['count'] <=> (int) $a['count'];
-        });
-
-        return $rows;
-    }
-
-    private function toIsoDateTime(mixed $value): ?string
-    {
-        if (is_string($value) && $value !== '') {
-            return Carbon::parse($value)->toIso8601String();
-        }
-
-        if ($value instanceof Carbon) {
-            return $value->toIso8601String();
-        }
-
-        return null;
+        return [
+            'favorite_module' => $favorite === null ? null : [
+                'key' => $favorite->module_key,
+                'total' => (int) $favorite->total,
+            ],
+            'modules' => $cards->sortByDesc('is_pinned')->values()->all(),
+        ];
     }
 }

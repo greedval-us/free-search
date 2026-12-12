@@ -7,6 +7,7 @@ use App\Models\TelegramTrackingSource;
 use App\Models\User;
 use App\Modules\Telegram\Tracking\Contracts\TrackingGateway;
 use App\Modules\Telegram\Tracking\Jobs\CollectTrackingSource;
+use App\Modules\Telegram\Tracking\Jobs\ValidateTrackingSources;
 use App\Modules\Telegram\Tracking\TrackingCollector;
 use App\Modules\Telegram\Tracking\TrackingConfig;
 use App\Modules\Telegram\Tracking\TrackingException;
@@ -15,6 +16,7 @@ use App\Modules\Telegram\Tracking\TrackingMatcher;
 use App\Modules\Telegram\Tracking\TrackingReports;
 use App\Modules\Telegram\Tracking\TrackingScheduler;
 use App\Modules\Telegram\Tracking\TrackingService;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +28,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\Support\FakeTrackingGateway;
 use Tests\TestCase;
 
@@ -43,7 +46,7 @@ class TelegramTrackingTest extends TestCase
         $this->withoutVite();
         $this->travelTo(now()->setDate(2026, 9, 10)->startOfDay());
         Http::preventStrayRequests();
-        Bus::fake([CollectTrackingSource::class]);
+        Bus::fake([CollectTrackingSource::class, ValidateTrackingSources::class]);
         Cache::flush();
         config(['telegram_tracking.queue.connection' => 'database', 'telegram_bot.enabled' => false]);
         $this->gateway = new FakeTrackingGateway;
@@ -60,6 +63,118 @@ class TelegramTrackingTest extends TestCase
         $this->assertTrue($task->expires_at->equalTo(now()->addMonthNoOverflow()));
         $this->assertTrue($task->sources()->first()->next_check_at->equalTo(now()->addHours(6)));
         $this->assertDatabaseCount('feature_usage_daily', 0);
+    }
+
+    public function test_background_creation_waits_for_cooldown_and_does_not_duplicate_tasks(): void
+    {
+        $this->actingAs($this->user)->withHeader('Prefer', 'respond-async');
+        $url = $this->postJson('/telegram/tracking', $this->input())->assertAccepted()->json('status_url');
+        $this->postJson('/telegram/tracking', $this->input())->assertAccepted()->assertJsonPath('status_url', $url);
+        $this->getJson($url)->assertAccepted()->assertJsonPath('pending', true);
+        $this->assertSame([], $this->gateway->resolutions);
+        Bus::assertDispatchedTimes(ValidateTrackingSources::class, 1);
+        $job = Bus::dispatched(ValidateTrackingSources::class)->first();
+        $this->assertInstanceOf(ShouldBeEncrypted::class, $job);
+        $this->gateway->failure = new TrackingException('cooldown', 3);
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+        $job->assertReleased(3);
+        $this->getJson($url)->assertAccepted();
+        $this->assertDatabaseCount('telegram_trackings', 0);
+
+        $this->travel(3)->seconds();
+        $this->gateway->failure = null;
+        app()->call([$job, 'handle']);
+        app()->call([$job, 'handle']);
+        $this->assertDatabaseCount('telegram_trackings', 1);
+        $this->assertCount(2, $this->gateway->resolutions);
+        $this->assertSame('test', $this->gateway->resolutions[1]['keyword']);
+        $this->getJson($url)->assertOk()->assertExactJson(['ok' => true, 'id' => TelegramTracking::firstOrFail()->id]);
+        $this->actingAs(User::factory()->create())->getJson($url)->assertUnprocessable()->assertJsonPath('code', 'validation_expired');
+    }
+
+    public static function resultCacheFailures(): array
+    {
+        return ['temporary exception' => [true], 'persistent write refusal' => [false]];
+    }
+
+    #[DataProvider('resultCacheFailures')]
+    public function test_result_cache_failure_never_repeats_a_committed_creation(bool $recovers): void
+    {
+        $this->subscribe('plus');
+        $this->actingAs($this->user)->withHeader('Prefer', 'respond-async');
+        $url = $this->postJson('/telegram/tracking', $this->input())->assertAccepted()->json('status_url');
+        $job = Bus::dispatched(ValidateTrackingSources::class)->first();
+        $cache = Cache::getFacadeRoot();
+        try {
+            Cache::shouldReceive('lock')->andReturnUsing($cache->lock(...));
+            Cache::shouldReceive('get')->andReturnUsing($cache->get(...));
+            if ($recovers) {
+                Cache::shouldReceive('put')->once()->andThrow(new RuntimeException('Cache unavailable'));
+                Cache::shouldReceive('put')->once()->andReturnUsing($cache->put(...));
+            } else {
+                Cache::shouldReceive('put')->twice()->andReturnFalse();
+            }
+            app()->call([$job, 'handle']);
+        } finally {
+            Cache::swap($cache);
+        }
+
+        $this->postJson('/telegram/tracking', $this->input())->assertAccepted()->assertJsonPath('status_url', $url);
+        Bus::assertDispatchedTimes(ValidateTrackingSources::class, 1);
+        app()->call([$job, 'handle']);
+        $this->assertDatabaseCount('telegram_trackings', 1);
+        $this->assertCount(1, $this->gateway->resolutions);
+        if ($recovers) {
+            $this->getJson($url)->assertOk()->assertJsonPath('id', TelegramTracking::firstOrFail()->id);
+        }
+    }
+
+    public function test_background_group_check_returns_only_public_metadata_and_never_creates_tasks(): void
+    {
+        $url = $this->actingAs($this->user)->withHeader('Prefer', 'respond-async')
+            ->postJson('/telegram/tracking/validate', $this->input())->assertAccepted()->json('status_url');
+        $job = Bus::dispatched(ValidateTrackingSources::class)->first();
+        app()->call([$job, 'handle']);
+        $this->getJson($url)->assertOk()->assertExactJson([
+            'ok' => true, 'groups' => [['title' => 'publicgroup', 'peer_id' => '-10012345']],
+        ]);
+        $this->assertNull($this->gateway->resolutions[0]['keyword']);
+        $this->assertDatabaseCount('telegram_trackings', 0);
+    }
+
+    public function test_background_creation_rechecks_account_and_returns_localized_errors(): void
+    {
+        $url = $this->actingAs($this->user)->withHeader('Prefer', 'respond-async')
+            ->postJson('/telegram/tracking', $this->input())->assertAccepted()->json('status_url');
+        $this->user->update(['is_blocked' => true]);
+        app()->call([Bus::dispatched(ValidateTrackingSources::class)->first(), 'handle']);
+        $this->user->update(['is_blocked' => false]);
+        $this->getJson($url)->assertUnprocessable()->assertJsonPath('code', 'account_unavailable');
+        $this->assertSame([], $this->gateway->resolutions);
+        $this->assertDatabaseCount('telegram_trackings', 0);
+    }
+
+    public function test_a_delayed_validation_cannot_create_a_task_after_its_deadline(): void
+    {
+        $url = $this->actingAs($this->user)->withHeader('Prefer', 'respond-async')
+            ->postJson('/telegram/tracking', $this->input())->assertAccepted()->json('status_url');
+        $this->travel(config('telegram_tracking.validation_timeout_seconds') + 1)->seconds();
+        app()->call([Bus::dispatched(ValidateTrackingSources::class)->first(), 'handle']);
+        $this->getJson($url)->assertUnprocessable()->assertJsonPath('code', 'validation_expired');
+        $this->assertSame([], $this->gateway->resolutions);
+        $this->assertDatabaseCount('telegram_trackings', 0);
+    }
+
+    public function test_a_slow_remote_probe_cannot_create_a_task_after_its_deadline(): void
+    {
+        $url = $this->actingAs($this->user)->withHeader('Prefer', 'respond-async')
+            ->postJson('/telegram/tracking', $this->input())->assertAccepted()->json('status_url');
+        $this->gateway->onResolve = fn () => $this->travel(config('telegram_tracking.validation_timeout_seconds') + 1)->seconds();
+        app()->call([Bus::dispatched(ValidateTrackingSources::class)->first(), 'handle']);
+        $this->getJson($url)->assertUnprocessable()->assertJsonPath('code', 'validation_expired');
+        $this->assertCount(1, $this->gateway->resolutions);
+        $this->assertDatabaseCount('telegram_trackings', 0);
     }
 
     public static function invalidInputs(): array
@@ -272,7 +387,7 @@ class TelegramTrackingTest extends TestCase
         $this->assertSame('paused', $task->fresh()->status);
     }
 
-    public function test_reclaimed_lease_rejects_old_job_before_requesting_telegram(): void
+    public function test_queue_backlog_keeps_the_first_job_valid_but_only_one_copy_can_collect(): void
     {
         $source = $this->create()->sources()->first();
         $this->travel(6)->hours();
@@ -282,11 +397,43 @@ class TelegramTrackingTest extends TestCase
         app(TrackingScheduler::class)->dispatch();
         $newToken = $source->fresh()->lease_token;
 
+        $this->assertSame($oldToken, $newToken);
+        app(TrackingCollector::class)->collect($source->id, $oldToken);
+        app(TrackingCollector::class)->collect($source->id, $newToken);
+        $this->assertCount(1, $this->gateway->requests);
+        $this->assertNull($source->fresh()->lease_token);
+        $this->assertTrue($source->fresh()->checked_at->equalTo(now()));
+    }
+
+    public function test_expired_running_worker_cannot_write_after_redispatch(): void
+    {
+        $source = $this->create()->sources()->first();
+        $this->travel(6)->hours();
+        $scheduler = app(TrackingScheduler::class);
+        $scheduler->dispatch();
+        $oldToken = $source->fresh()->lease_token;
+        $this->gateway->pages = [[$this->message(1)]];
+        $workerToken = null;
+        $this->gateway->onHistory = function () use ($scheduler, $source, &$workerToken): void {
+            $workerToken = $source->fresh()->lease_token;
+            $this->travel(6)->minutes();
+            $scheduler->dispatch();
+        };
+
+        app(TrackingCollector::class)->collect($source->id, $oldToken);
+        $newToken = $source->fresh()->lease_token;
+        $this->assertNotSame($oldToken, $workerToken);
+        $this->assertNotSame($workerToken, $newToken);
+        $this->assertNotNull($newToken);
         $this->assertNotSame($oldToken, $newToken);
         app(TrackingCollector::class)->collect($source->id, $oldToken);
-        $this->assertSame([], $this->gateway->requests);
+        $this->assertCount(1, $this->gateway->requests);
         $this->assertSame($newToken, $source->fresh()->lease_token);
         $this->assertDatabaseCount('telegram_tracking_messages', 0);
+        $this->gateway->onHistory = null;
+        app(TrackingCollector::class)->collect($source->id, $newToken);
+        $this->assertCount(2, $this->gateway->requests);
+        $this->assertNull($source->fresh()->lease_token);
     }
 
     public function test_stalled_page_does_not_persist_partial_matches_and_can_be_retried(): void

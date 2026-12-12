@@ -28,6 +28,29 @@ final class OperationsTest extends TelegramBotTestCase
         Telegraph::assertNothingSent();
     }
 
+    public function test_broadcast_loads_users_and_chats_once_per_batch(): void
+    {
+        config()->set('telegram_bot.batch_size', 3);
+        foreach (range(10001, 10005) as $telegramId) {
+            $this->linkedUser((string) $telegramId, ['broadcasts_enabled' => true]);
+        }
+
+        DB::enableQueryLog();
+        try {
+            $this->artisan('telegram-bot:broadcast', ['message' => 'News', '--confirm' => true])->assertSuccessful();
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        foreach (['users', 'telegraph_chats'] as $table) {
+            $from = 'from '.DB::getQueryGrammar()->wrapTable($table);
+            $this->assertCount(2, array_filter($queries, static fn (array $query): bool => str_contains($query['query'], $from)), $table);
+        }
+        $this->assertDatabaseCount('telegram_bot_deliveries', 5);
+        Telegraph::assertNothingSent();
+    }
+
     public function test_webhook_configuration_check_never_calls_telegram_and_rejects_unsafe_queue(): void
     {
         URL::forceRootUrl('https://example.test');

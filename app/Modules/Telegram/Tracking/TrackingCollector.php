@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 final readonly class TrackingCollector
@@ -28,18 +29,25 @@ final readonly class TrackingCollector
         if (! $lock->get()) {
             return;
         }
+        $workerToken = (string) Str::uuid();
         try {
-            $source = TelegramTrackingSource::query()->with('tracking')->find($sourceId);
-            if ($source === null || $source->lease_token !== $token) {
+            // Consume the dispatch token once. Duplicate jobs cannot become owners of this lease.
+            $claimed = TelegramTrackingSource::query()->whereKey($sourceId)->where('lease_token', $token)
+                ->update([
+                    'lease_token' => $workerToken,
+                    'lease_until' => now()->addSeconds($this->config->integer('lease_seconds')),
+                ]);
+            if (! $claimed) {
                 return;
             }
+            $source = TelegramTrackingSource::query()->with('tracking')->findOrFail($sourceId);
             $this->lifecycle->synchronize($source->tracking->user_id);
             $source->refresh();
-            if (! $source->isClaimedBy($token)) {
+            if (! $source->isClaimedBy($workerToken)) {
                 return;
             }
             if ($source->window_end === null) {
-                $initialized = TelegramTrackingSource::query()->whereKey($sourceId)->where('lease_token', $token)
+                $initialized = TelegramTrackingSource::query()->whereKey($sourceId)->where('lease_token', $workerToken)
                     ->update($this->newWindow($source));
                 if (! $initialized) {
                     return;
@@ -47,12 +55,12 @@ final readonly class TrackingCollector
                 $source->refresh();
             }
             $messages = $this->gateway->fetch($source);
-            $this->persist($source, $token, $messages);
+            $this->persist($source, $workerToken, $messages);
         } catch (TrackingException $exception) {
-            $this->retry($sourceId, $token, $exception);
+            $this->retry($sourceId, $workerToken, $exception);
         } catch (Throwable $exception) {
             Log::warning('Telegram tracking collection failed.', ['source_id' => $sourceId, 'exception_class' => $exception::class]);
-            $this->retry($sourceId, $token, new TrackingException('collection_failed'));
+            $this->retry($sourceId, $workerToken, new TrackingException('collection_failed'));
         } finally {
             $lock->release();
         }
@@ -146,7 +154,7 @@ final readonly class TrackingCollector
         $seconds = $exception->retryAfter > 0 ? $exception->retryAfter
             : min($this->config->integer('max_interval_hours') * 3600, $this->config->integer('retry_seconds') * (2 ** ($failures - 1)));
         // Telegram's mandatory cooldown is never shortened to our scheduling target.
-        TelegramTrackingSource::query()->whereKey($sourceId)->where('lease_token', $token)->update([
+        TelegramTrackingSource::query()->whereKey($sourceId)->where('lease_token', $token)->where('lease_until', '>', now())->update([
             'error_code' => $exception->reason, 'failure_count' => $failures,
             'next_check_at' => now()->addSeconds($seconds), 'lease_token' => null, 'lease_until' => null,
         ]);

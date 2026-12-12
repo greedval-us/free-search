@@ -8,6 +8,7 @@ use App\Models\User;
 use App\MoonShine\Resources\AppUser\AppUserResource;
 use App\MoonShine\Resources\Shared\Pages\AdminIndexPage;
 use App\MoonShine\Support\UserQuotaSummaryFormatter;
+use App\Support\Access\Enums\AccountPlan;
 use Illuminate\Database\Eloquent\Builder;
 use MoonShine\Contracts\UI\FieldContract;
 use MoonShine\UI\Fields\Date;
@@ -82,7 +83,7 @@ final class AppUserIndexPage extends AdminIndexPage
                 __('admin_panel.tags.plus_users'),
                 static fn (Builder $query): Builder => $query->whereHas(
                     'activeSubscription',
-                    static fn (Builder $subscription): Builder => $subscription->where('plan', User::SUBSCRIPTION_PLAN_PLUS),
+                    static fn (Builder $subscription): Builder => $subscription->where('plan', AccountPlan::Plus->value),
                 ),
                 'sparkles',
             ),
@@ -90,7 +91,7 @@ final class AppUserIndexPage extends AdminIndexPage
                 __('admin_panel.tags.pro_users'),
                 static fn (Builder $query): Builder => $query->whereHas(
                     'activeSubscription',
-                    static fn (Builder $subscription): Builder => $subscription->where('plan', User::SUBSCRIPTION_PLAN_PRO),
+                    static fn (Builder $subscription): Builder => $subscription->where('plan', AccountPlan::Pro->value),
                 ),
                 'shield-check',
             ),
@@ -114,9 +115,9 @@ final class AppUserIndexPage extends AdminIndexPage
     private static function resolvePlan(mixed $value): string
     {
         if (is_string($value) && \in_array($value, [
-            User::SUBSCRIPTION_PLAN_FREE,
-            User::SUBSCRIPTION_PLAN_PLUS,
-            User::SUBSCRIPTION_PLAN_PRO,
+            AccountPlan::Free->value,
+            AccountPlan::Plus->value,
+            AccountPlan::Pro->value,
         ], true)) {
             return $value;
         }
@@ -125,14 +126,14 @@ final class AppUserIndexPage extends AdminIndexPage
             return $value->currentPlan()->value;
         }
 
-        return User::SUBSCRIPTION_PLAN_FREE;
+        return AccountPlan::Free->value;
     }
 
     private static function planBadge(mixed $value): string
     {
         return match (self::resolvePlan($value)) {
-            User::SUBSCRIPTION_PLAN_PRO => 'success',
-            User::SUBSCRIPTION_PLAN_PLUS => 'warning',
+            AccountPlan::Pro->value => 'success',
+            AccountPlan::Plus->value => 'warning',
             default => 'gray',
         };
     }

@@ -28,10 +28,9 @@ class CreateTelegramSession extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(MadelineProtoConfig $config, SessionFiles $files): int
     {
-        $sessionName = app(MadelineProtoConfig::class)->normalizeSessionName((string) $this->argument('name'));
-        $files = app(SessionFiles::class);
+        $sessionName = $config->normalizeSessionName((string) $this->argument('name'));
 
         try {
             return $files->locked($sessionName, function () use ($sessionName, $files): int {

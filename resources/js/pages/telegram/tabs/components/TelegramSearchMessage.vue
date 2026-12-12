@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp } from 'lucide-vue-next';
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from '@/composables/useI18n';
 import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
+import { telegramMediaLabel } from '../../media-label';
 import type { CommentState, SearchItem } from '../../types';
 import TelegramComments from './TelegramComments.vue';
 
@@ -23,22 +24,9 @@ const toggleSender = (kind: string, key: string) => {
 };
 const { formatUnixDate: formatDate } = useLocaleFormatters(locale);
 
-const mediaLabel = (type: string) => {
-    const map: Record<string, string> = {
-        photo: t('telegram.mediaTypes.photo'),
-        video: t('telegram.mediaTypes.video'),
-        document: t('telegram.mediaTypes.document'),
-        audio: t('telegram.mediaTypes.audio'),
-        geo: t('telegram.mediaTypes.geo'),
-        poll: t('telegram.mediaTypes.poll'),
-        contact: t('telegram.mediaTypes.contact'),
-        link_preview: t('telegram.mediaTypes.link_preview'),
-        other: t('telegram.mediaTypes.other'),
-        none: t('telegram.mediaTypes.none'),
-    };
-
-    return map[type] ?? t('telegram.mediaTypes.other');
-};
+const mediaLabel = computed(() =>
+    telegramMediaLabel(t, props.item.media.type, props.item.media.label)
+);
 </script>
 <template>
     <article :data-post-id="item.id" class="intel-result-card relative">
@@ -65,10 +53,7 @@ const mediaLabel = (type: string) => {
                 >{{ t('telegram.messages.replies') }}:
                 {{ item.repliesCount ?? '-' }}</span
             >
-            <span
-                >{{ t('telegram.messages.media') }}:
-                {{ mediaLabel(item.media.type) }}</span
-            >
+            <span>{{ t('telegram.messages.media') }}: {{ mediaLabel }}</span>
             <span v-if="item.gifts.hasGift" class="text-amber-500">{{
                 t('telegram.messages.giftYes')
             }}</span>
@@ -93,7 +78,7 @@ const mediaLabel = (type: string) => {
                 v-if="item.media.hasMedia"
                 class="rounded-full border border-input px-2 py-1 text-xs text-muted-foreground"
             >
-                {{ item.media.label || mediaLabel(item.media.type) }}
+                {{ mediaLabel }}
             </span>
 
             <button

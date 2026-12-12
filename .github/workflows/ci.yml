@@ -61,6 +61,9 @@ jobs:
       - name: Check PHP style
         run: composer run lint:check
 
+      - name: Analyse dashboard and report scheduling
+        run: composer run analyse
+
   tests:
     name: tests
     runs-on: ubuntu-latest

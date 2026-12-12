@@ -11,22 +11,28 @@ use Closure;
 use danog\MadelineProto\API;
 use danog\MadelineProto\RPCError\RateLimitError;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use Throwable;
 
 final readonly class MadelineTrackingGateway implements TrackingGateway
 {
-    public function __construct(private MadelineProtoManager $manager, private MadelineProtoConfig $sessions,
-        private TrackingConfig $config, private TrackingMessageReader $reader) {}
+    public function __construct(
+        private MadelineProtoManager $manager,
+        private MadelineProtoConfig $sessions,
+        private TrackingConfig $config,
+        private TrackingMessageReader $reader,
+    ) {}
 
     public function resolve(array $groups, ?string $keyword = null): array
     {
         $session = $this->manager->availableSessionNames()[0] ?? throw new TrackingException('session_unavailable');
 
         return $this->request($session, function (API $client) use ($groups, $session, $keyword): array {
+            $gap = $this->config->integer('request_gap_seconds');
             $resolved = [];
             foreach ($groups as $group) {
                 if ($resolved !== []) {
-                    sleep($this->config->integer('request_gap_seconds'));
+                    Sleep::for($gap)->seconds();
                 }
                 $source = $this->publicSource($client, $group);
                 if ($source === null) {
@@ -34,7 +40,7 @@ final readonly class MadelineTrackingGateway implements TrackingGateway
                 }
                 $peer = (string) (-1000000000000 - $source['id']);
                 // Probe the operation used by this task; never join to obtain access.
-                sleep($this->config->integer('request_gap_seconds'));
+                Sleep::for($gap)->seconds();
                 $this->reader->checkAccess((int) $peer, $keyword, $this->messagesRequest($client, $source['peer']));
                 $chat = $source['chat'];
                 $resolved[$peer] = ['session_name' => $session, 'peer_id' => $peer,

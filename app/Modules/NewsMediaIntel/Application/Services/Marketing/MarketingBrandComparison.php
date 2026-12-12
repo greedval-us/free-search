@@ -3,6 +3,7 @@
 namespace App\Modules\NewsMediaIntel\Application\Services\Marketing;
 
 use App\Modules\NewsMediaIntel\Application\Services\NewsMediaIntel\NewsSentimentAnalyzer;
+use App\Modules\NewsMediaIntel\Application\Support\NewsSearchInputPolicy;
 use App\Modules\NewsMediaIntel\Domain\DTO\NewsMarketingLookupDTO;
 
 final readonly class MarketingBrandComparison
@@ -12,7 +13,7 @@ final readonly class MarketingBrandComparison
     public function build(NewsMarketingLookupDTO $lookup, array $mentions): array
     {
         $names = [];
-        foreach (['brand' => [$lookup->brand], 'competitor' => array_slice($lookup->competitors, 0, 3)] as $kind => $values) {
+        foreach (['brand' => [$lookup->brand], 'competitor' => array_slice($lookup->competitors, 0, NewsSearchInputPolicy::MAX_COMPETITORS)] as $kind => $values) {
             foreach ($values as $name) {
                 $name = trim($name);
                 if ($name !== '' && ! isset($names[mb_strtolower($name)])) {

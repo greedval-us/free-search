@@ -2,12 +2,42 @@
 
 namespace Tests\Unit;
 
+use App\Modules\Telegram\Analytics\TelegramAnalyticsPostMetricsBuilder;
 use App\Modules\Telegram\DTO\Response\Messages\MessageDTO;
+use App\Modules\Telegram\Enums\TelegramMediaKind;
 use App\Modules\Telegram\Presenters\TelegramMessagePresenter;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 final class TelegramMessagePresenterTest extends TestCase
 {
+    public function test_every_media_kind_matches_the_client_dictionary_in_both_locales(): void
+    {
+        foreach (['ru', 'en'] as $locale) {
+            app()->setLocale($locale);
+            $dictionary = json_decode(file_get_contents(resource_path("js/locales/{$locale}/telegram.json")), true, flags: JSON_THROW_ON_ERROR);
+            foreach (TelegramMediaKind::cases() as $kind) {
+                $this->assertTrue(app('translator')->hasForLocale('telegram_media.'.$kind->value, $locale));
+                $this->assertSame($dictionary['mediaTypes'][$kind->value], $kind->label());
+            }
+        }
+    }
+
+    public function test_search_and_analytics_keep_media_types_across_locale_changes(): void
+    {
+        $message = new MessageDTO(['id' => 1, 'media' => ['_' => 'messageMediaPhoto']]);
+        $presenter = new TelegramMessagePresenter;
+        $metrics = new TelegramAnalyticsPostMetricsBuilder;
+        foreach (['ru' => 'Фото', 'en' => 'Photo'] as $locale => $label) {
+            app()->setLocale($locale);
+            [$item] = $presenter->presentMessages([$message], 'example');
+            $post = $metrics->buildTopPostRow($item, $metrics->extractMessageMetrics($item), 0);
+            $this->assertSame('photo', $item['media']['type']);
+            $this->assertSame($label, $item['media']['label']);
+            $this->assertSame('photo', $post['mediaType']);
+            $this->assertSame($label, $post['mediaLabel']);
+        }
+    }
+
     public function test_reaction_senders_and_gifts_keep_separate_ordered_unique_ids(): void
     {
         $emoji = ['_' => 'reactionEmoji', 'emoticon' => '👍'];

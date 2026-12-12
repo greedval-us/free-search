@@ -21,5 +21,6 @@ final readonly class SeoAuditContext
         public array $profile,
         public array $crawl,
         public array $sitemapAudit,
+        public array $links = [],
     ) {}
 }

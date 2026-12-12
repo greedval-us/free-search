@@ -28,6 +28,7 @@ const {
     hasMoreMessages,
     busy,
     error,
+    notice,
     form,
     groupsError,
     validatedGroups,
@@ -142,6 +143,20 @@ const createTask = async () => {
                             }}</DialogDescription>
                         </DialogHeader>
                         <p
+                            v-if="busy"
+                            role="status"
+                            class="text-sm text-muted-foreground"
+                        >
+                            {{ t('telegramTracking.checking') }}
+                        </p>
+                        <p
+                            v-if="notice"
+                            role="status"
+                            class="text-sm text-primary"
+                        >
+                            {{ notice }}
+                        </p>
+                        <p
                             v-if="error"
                             role="alert"
                             class="text-sm text-destructive"
@@ -161,6 +176,13 @@ const createTask = async () => {
                 </Dialog>
             </div>
         </header>
+        <p
+            v-if="notice && !createOpen"
+            role="status"
+            class="text-sm text-primary"
+        >
+            {{ notice }}
+        </p>
         <p
             v-if="error && !createOpen"
             role="alert"

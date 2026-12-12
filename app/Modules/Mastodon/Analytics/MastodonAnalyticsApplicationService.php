@@ -10,6 +10,7 @@ use App\Modules\Mastodon\DTO\Result\MastodonAnalyticsResultDTO;
 use App\Modules\Mastodon\Presenters\MastodonAccountPresenter;
 use App\Modules\Mastodon\Presenters\MastodonHashtagPresenter;
 use App\Modules\Mastodon\Presenters\MastodonStatusPresenter;
+use App\Support\Reports\SocialPostCollector;
 
 final class MastodonAnalyticsApplicationService implements MastodonAnalyticsApplicationServiceInterface
 {
@@ -21,6 +22,7 @@ final class MastodonAnalyticsApplicationService implements MastodonAnalyticsAppl
         private readonly MastodonAccountPresenter $accountPresenter,
         private readonly MastodonHashtagPresenter $hashtagPresenter,
         private readonly MastodonAnalyticsReportBuilder $reportBuilder,
+        private readonly SocialPostCollector $collector,
     ) {}
 
     public function summary(MastodonAnalyticsQueryDTO $query): MastodonAnalyticsResultDTO
@@ -95,72 +97,13 @@ final class MastodonAnalyticsApplicationService implements MastodonAnalyticsAppl
      */
     private function collectStatuses(callable $fetch, int $pages, string $dateFrom, string $dateTo): array
     {
-        $statuses = [];
-        $maxId = null;
-        $pagesLoaded = 0;
-
-        for ($page = 0; $page < $pages; $page++) {
+        return $this->collector->collect($pages, $dateFrom, $dateTo, function (?string $maxId) use ($fetch): ?array {
             $payload = $fetch($maxId);
-            $rawItems = collect($payload['items'] ?? []);
+            $statuses = collect($payload['items'] ?? [])
+                ->map(fn (array $item): array => $this->statusPresenter->present($item));
 
-            if ($rawItems->isEmpty()) {
-                break;
-            }
-
-            $statuses = [
-                ...$statuses,
-                ...$rawItems
-                    ->map(fn (array $item): array => $this->statusPresenter->present($item))
-                    ->all(),
-            ];
-
-            $pagesLoaded++;
-            $nextMaxId = data_get($payload, 'pagination.nextMaxId');
-
-            if (! is_string($nextMaxId) || $nextMaxId === '') {
-                break;
-            }
-
-            $maxId = $nextMaxId;
-        }
-
-        return [
-            $this->filterStatusesByDate($statuses, $dateFrom, $dateTo),
-            $pagesLoaded,
-        ];
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $statuses
-     * @return array<int, array<string, mixed>>
-     */
-    private function filterStatusesByDate(array $statuses, string $dateFrom, string $dateTo): array
-    {
-        if ($dateFrom === '' && $dateTo === '') {
-            return array_values($statuses);
-        }
-
-        $fromTimestamp = $dateFrom !== '' ? strtotime($dateFrom) : null;
-        $toTimestamp = $dateTo !== '' ? strtotime($dateTo.' 23:59:59') : null;
-
-        return array_values(array_filter($statuses, function (array $status) use ($fromTimestamp, $toTimestamp): bool {
-            $createdAt = (string) ($status['createdAt'] ?? '');
-            $timestamp = strtotime($createdAt);
-
-            if ($timestamp === false) {
-                return false;
-            }
-
-            if ($fromTimestamp !== null && $timestamp < $fromTimestamp) {
-                return false;
-            }
-
-            if ($toTimestamp !== null && $timestamp > $toTimestamp) {
-                return false;
-            }
-
-            return true;
-        }));
+            return $statuses->isEmpty() ? null : [$statuses, data_get($payload, 'pagination.nextMaxId')];
+        });
     }
 
     /**

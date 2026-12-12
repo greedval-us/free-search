@@ -6,14 +6,32 @@ use App\Modules\SiteIntel\Application\Contracts\SeoAuditHttpFetcherInterface;
 
 final class SeoAuditSitemapUrlAuditor
 {
+    private const MAX_SAMPLED_URLS = 15;
+
+    private const EXTRA_SAMPLE_URLS = 2;
+
     public function __construct(
         private readonly SeoAuditHttpFetcherInterface $httpFetcher,
     ) {}
 
     /**
+     * @param  array<string, mixed>  $sitemap
      * @return array<string, mixed>
      */
-    public function audit(string $sitemapUrl, int $limit = 15): array
+    public function auditIfAvailable(array $sitemap, int $crawlLimit): array
+    {
+        $source = (string) ($sitemap['url'] ?? '');
+        if (($sitemap['available'] ?? false) !== true) {
+            return ['source' => $source, 'sampled' => 0, 'non200' => [], 'checked' => []];
+        }
+
+        return $this->audit($source, min(self::MAX_SAMPLED_URLS, $crawlLimit + self::EXTRA_SAMPLE_URLS));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function audit(string $sitemapUrl, int $limit = self::MAX_SAMPLED_URLS): array
     {
         $fetch = $this->httpFetcher->fetch($sitemapUrl);
         $xml = (string) ($fetch['body'] ?? '');

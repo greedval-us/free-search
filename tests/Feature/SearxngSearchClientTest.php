@@ -237,6 +237,40 @@ class SearxngSearchClientTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_metadata_limits_span_pages_and_reset_with_each_new_search(): void
+    {
+        $pages = Http::sequence();
+        foreach ([1, 2] as $number) {
+            $pages->push([
+                'results' => [null, $this->article((string) $number)],
+                'number_of_results' => $number === 1 ? 80 : 40,
+                'suggestions' => ['Common', 'Page '.$number],
+                'corrections' => ['Fix '.$number],
+                'answers' => array_map(fn (int $i): string => "Answer $number.$i", range(1, 6)),
+                'infoboxes' => array_map(fn (int $i): array => ['title' => "Box $number.$i"], range(1, 3)),
+                'unresponsive_engines' => array_map(fn (int $i): array => ["Engine $number.$i", 'timeout'], range(1, 17)),
+            ]);
+        }
+        Http::fake(['http://127.0.0.1:8088/search' => $pages]);
+        $client = $this->client();
+        $result = $client->search('acme', new NewsSearchOptionsDTO(maxPages: 2));
+
+        $this->assertSame([2, 4], array_column($result->mentions, 'position'));
+        $this->assertSame(80, $result->coverage['estimatedTotal']);
+        $this->assertCount(32, $result->coverage['unresponsiveEngines']);
+        $this->assertSame(['Common', 'Page 1', 'Page 2'], $result->suggestions);
+        $this->assertSame(['Fix 1', 'Fix 2'], $result->corrections);
+        $this->assertCount(10, $result->answers);
+        $this->assertCount(5, $result->infoboxes);
+
+        $empty = $client->search('  ');
+        $this->assertSame('empty_query', $empty->coverage['stopReason']);
+        $this->assertFalse($empty->coverage['truncated']);
+        $this->assertSame([], $empty->answers);
+        $this->assertSame([], $empty->coverage['unresponsiveEngines']);
+        Http::assertSentCount(2);
+    }
+
     #[DataProvider('partialFailures')]
     public function test_a_later_failed_page_retains_results_and_explains_incomplete_coverage(mixed $body, int $status, string $reason): void
     {

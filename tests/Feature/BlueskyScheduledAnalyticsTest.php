@@ -88,6 +88,29 @@ class BlueskyScheduledAnalyticsTest extends TestCase
         $this->assertSame([], $result['topPosts']);
     }
 
+    public function test_ranking_skips_incomplete_posts_before_limiting_the_top_eight(): void
+    {
+        $gateway = $this->mock(ScheduledBlueskyGatewayInterface::class);
+        $gateway->shouldReceive('getProfiles')->once()->andReturn($this->profiles());
+        $feed = [];
+        foreach (range(1, 10) as $likes) {
+            $post = $this->feedPost('post'.$likes, '2026-10-09T10:00:00Z');
+            $post['likeCount'] = $likes;
+            if ($likes === 10) {
+                unset($post['quoteCount']);
+            }
+            $feed[] = ['post' => $post];
+        }
+        $gateway->shouldReceive('getAuthorFeed')->once()->andReturn(['feed' => $feed]);
+
+        $result = $this->build();
+
+        $this->assertSame(range(9, 2), array_column($result['topPosts'], 'likeCount'));
+        $this->assertSame(55, $result['summary']['totalLikes']);
+        $this->assertNull($result['summary']['totalQuotes']);
+        $this->assertNull($result['timeline'][0]['quotes']);
+    }
+
     public function test_absent_profile_fails_without_searching_for_an_unrelated_account(): void
     {
         $gateway = $this->mock(ScheduledBlueskyGatewayInterface::class);

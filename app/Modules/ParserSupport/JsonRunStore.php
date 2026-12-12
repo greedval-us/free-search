@@ -160,14 +160,7 @@ abstract class JsonRunStore
             }
             $run['updatedAt'] = now()->toIso8601String();
 
-            $encoded = $this->encodeRun($run);
-            if (strlen($encoded) > $this->config->maxCheckpointBytes() && is_array($run['result'] ?? null)
-                && is_array($run['data'] ?? null) && ParserRun::isDownloadableStatus($run['status'] ?? null)) {
-                // A stop or failure may arrive outside the normal collector budget check.
-                $run['result'] = null;
-                $run['resources']['deferredResult'] = true;
-                $encoded = $this->encodeRun($run);
-            }
+            [$run, $encoded] = $this->encodeCheckpoint($run);
             $this->files->replace($path, $encoded);
             // Keep file and metadata writes ordered under the same exclusive lock.
             $this->syncMetadata($userId, $runId, $run, $relativePath);
@@ -285,6 +278,26 @@ abstract class JsonRunStore
     private function disk(): FilesystemAdapter
     {
         return Storage::disk(static::DISK);
+    }
+
+    /**
+     * @param  array<string, mixed>  $run
+     * @return array{array<string, mixed>, string}
+     */
+    private function encodeCheckpoint(array $run): array
+    {
+        $encoded = $this->encodeRun($run);
+        if (strlen($encoded) <= $this->config->maxCheckpointBytes()
+            || ! is_array($run['result'] ?? null) || ! is_array($run['data'] ?? null)
+            || ! ParserRun::isDownloadableStatus($run['status'] ?? null)) {
+            return [$run, $encoded];
+        }
+
+        // A stop or failure may arrive outside the normal collector budget check.
+        $run['result'] = null;
+        $run['resources']['deferredResult'] = true;
+
+        return [$run, $this->encodeRun($run)];
     }
 
     /**

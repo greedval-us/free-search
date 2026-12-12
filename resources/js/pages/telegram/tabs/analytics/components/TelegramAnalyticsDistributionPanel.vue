@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import { useI18n } from '@/composables/useI18n';
+import { telegramMediaLabel } from '../../../media-label';
 import type { TelegramAnalyticsSummary } from '../../../types';
 
 type TopMedia = TelegramAnalyticsSummary['summary']['topMedia'];
@@ -30,23 +31,6 @@ const formatNumber = (value: number | null | undefined) => {
     return new Intl.NumberFormat(locale.value).format(
         Number.isFinite(numeric) ? numeric : 0
     );
-};
-
-const mediaLabel = (key: string) => {
-    const map: Record<string, string> = {
-        photo: t('telegram.mediaTypes.photo'),
-        video: t('telegram.mediaTypes.video'),
-        document: t('telegram.mediaTypes.document'),
-        audio: t('telegram.mediaTypes.audio'),
-        geo: t('telegram.mediaTypes.geo'),
-        poll: t('telegram.mediaTypes.poll'),
-        contact: t('telegram.mediaTypes.contact'),
-        link_preview: t('telegram.mediaTypes.link_preview'),
-        other: t('telegram.mediaTypes.other'),
-        none: t('telegram.mediaTypes.none'),
-    };
-
-    return map[key] ?? key;
 };
 
 const widthForCount = (count: number) =>
@@ -87,7 +71,11 @@ const widthForCount = (count: number) =>
                     >
                         <div class="flex items-center justify-between text-xs">
                             <span class="font-medium">{{
-                                mediaLabel(item.key)
+                                telegramMediaLabel(
+                                    t,
+                                    item.key,
+                                    item.label || item.key
+                                )
                             }}</span>
                             <span class="text-muted-foreground"
                                 >{{ formatNumber(item.count) }} /

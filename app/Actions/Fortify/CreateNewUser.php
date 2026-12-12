@@ -7,12 +7,13 @@ use App\Concerns\ProfileValidationRules;
 use App\Models\User;
 use App\Support\Notifications\UserNotificationService;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
+
+    public function __construct(private readonly UserNotificationService $notifications) {}
 
     /**
      * Validate and create a newly registered user.
@@ -22,7 +23,6 @@ class CreateNewUser implements CreatesNewUsers
     public function create(array $input): User
     {
         Validator::make($input, [
-            ...$this->profileRules(),
             'name' => [
                 ...$this->nameRules(),
                 'regex:/^[A-Za-z0-9\\s.\'-]+$/',
@@ -31,12 +31,7 @@ class CreateNewUser implements CreatesNewUsers
                 ...$this->emailRules(),
                 'email:rfc,dns',
             ],
-            'password' => [
-                'required',
-                'string',
-                Password::min(10)->mixedCase()->numbers()->symbols(),
-                'confirmed',
-            ],
+            'password' => $this->passwordRules(),
             'accept_service_rules' => [
                 'accepted',
             ],
@@ -48,7 +43,7 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $input['password'],
         ]);
 
-        app(UserNotificationService::class)->sendWelcome($user);
+        $this->notifications->sendWelcome($user);
 
         return $user;
     }

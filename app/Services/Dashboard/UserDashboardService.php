@@ -9,6 +9,7 @@ use App\Services\Dashboard\Contracts\SavedQueryServiceInterface;
 use App\Services\Dashboard\Contracts\UserDashboardServiceInterface;
 use App\Support\Activity\RequestLogSchemaInspector;
 use App\Support\Dashboard\DashboardModuleRegistry;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 class UserDashboardService implements UserDashboardServiceInterface
@@ -31,21 +32,20 @@ class UserDashboardService implements UserDashboardServiceInterface
     public function build(User $user, array $filters = []): array
     {
         $normalizedFilters = $this->filterNormalizer->normalize($filters);
+        $now = CarbonImmutable::now();
 
         if (! $this->schemaInspector->hasExtendedSchema()) {
-            return $this->emptyPayload($normalizedFilters);
+            return $this->emptyPayload($normalizedFilters, $now);
         }
 
-        $baseQuery = $this->baseQueryForUser($user);
+        $baseQuery = $this->baseQueryForUser($user, $now);
         $pinnedModules = $this->modulePinService->listForUser($user);
-        $pinnedLookup = array_fill_keys($pinnedModules, true);
 
         return [
-            'summary' => $this->summaryService->buildSummary(clone $baseQuery),
-            'favorite_module' => $this->summaryService->buildFavoriteModule(clone $baseQuery),
-            'modules' => $this->summaryService->buildModuleCards(clone $baseQuery, $pinnedLookup),
-            'activity_feed' => $this->activityFeedService->build(clone $baseQuery, $normalizedFilters),
-            'chart' => $this->chartService->build(clone $baseQuery, 7),
+            'summary' => $this->summaryService->buildSummary(clone $baseQuery, $now),
+            ...$this->summaryService->buildModules(clone $baseQuery, $pinnedModules),
+            'activity_feed' => $this->activityFeedService->build(clone $baseQuery, $normalizedFilters, $now),
+            'chart' => $this->chartService->build(clone $baseQuery, $now),
             'saved_queries' => $this->savedQueryService->listForUser($user),
             'pinned_modules' => $pinnedModules,
             'filters' => $normalizedFilters,
@@ -57,7 +57,7 @@ class UserDashboardService implements UserDashboardServiceInterface
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    private function emptyPayload(array $filters): array
+    private function emptyPayload(array $filters, CarbonImmutable $now): array
     {
         return [
             'summary' => [
@@ -69,7 +69,7 @@ class UserDashboardService implements UserDashboardServiceInterface
             'favorite_module' => null,
             'modules' => [],
             'activity_feed' => [],
-            'chart' => $this->chartService->buildEmpty(7),
+            'chart' => $this->chartService->buildEmpty($now),
             'saved_queries' => [],
             'pinned_modules' => [],
             'filters' => $filters,
@@ -80,10 +80,11 @@ class UserDashboardService implements UserDashboardServiceInterface
     /**
      * @return Builder<RequestLog>
      */
-    private function baseQueryForUser(User $user)
+    private function baseQueryForUser(User $user, CarbonImmutable $now): Builder
     {
         return RequestLog::query()
-            ->where('user_id', $user->id)
+            ->whereBelongsTo($user)
+            ->where('created_at', '<=', $now)
             ->whereNotNull('module_key')
             ->whereNotNull('query_preview')
             ->where('query_preview', '!=', '')

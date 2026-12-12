@@ -27,7 +27,7 @@ class RequestLogRunUrlBuilder
      */
     private function buildModuleUrl(string $path, array $payload): ?string
     {
-        /** @var array<string, array{base: string, params: array<string, mixed>}> $definitions */
+        /** @var array<string, array{route?: string, base?: string, params: array<string, mixed>}> $definitions */
         $definitions = config('activity.run_url_routes', []);
         $definition = $definitions[$path] ?? null;
 
@@ -54,7 +54,10 @@ class RequestLogRunUrlBuilder
             }
         }
 
-        return $this->buildUrl($definition['base'], $resolved);
+        // A deployment may still be using the previous cached configuration.
+        $base = isset($definition['route']) ? route($definition['route'], absolute: false) : ($definition['base'] ?? null);
+
+        return $base === null ? null : $this->buildUrl($base, $resolved);
     }
 
     /**

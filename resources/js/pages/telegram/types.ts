@@ -255,6 +255,7 @@ export type TelegramAnalyticsSummary = {
             forwards: number;
             replies: number;
             reactions: number;
+            mediaType?: string | null;
             mediaLabel: string | null;
             score: number;
         }>;

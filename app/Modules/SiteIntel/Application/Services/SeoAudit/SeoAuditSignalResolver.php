@@ -9,6 +9,17 @@ final readonly class SeoAuditSignalResolver
     /** @return list<string> */
     public function resolve(SeoAuditContext $context): array
     {
+        return [
+            ...$this->indexingSignals($context),
+            ...$this->technicalSignals($context),
+            ...$this->qualitySignals($context),
+            ...$this->crawlSignals($context),
+        ];
+    }
+
+    /** @return list<string> */
+    private function indexingSignals(SeoAuditContext $context): array
+    {
         $signals = [];
         if ($this->thresholds->isTitleOutOfRange((int) ($context->meta['titleLength'] ?? 0))) {
             $signals[] = 'title_length_out_of_range';
@@ -34,6 +45,13 @@ final readonly class SeoAuditSignalResolver
             $signals[] = 'sitemap_missing';
         }
 
+        return $signals;
+    }
+
+    /** @return list<string> */
+    private function technicalSignals(SeoAuditContext $context): array
+    {
+        $signals = [];
         if ($this->thresholds->isSlowTtfb((int) ($context->performance['ttfbMsApprox'] ?? 0))) {
             $signals[] = 'slow_response';
         }
@@ -61,6 +79,14 @@ final readonly class SeoAuditSignalResolver
         if (($context->pagination['isPaginated'] ?? false) === true && ! (($context->pagination['hasRelPrev'] ?? false) && ($context->pagination['hasRelNext'] ?? false))) {
             $signals[] = 'pagination_signals_incomplete';
         }
+
+        return $signals;
+    }
+
+    /** @return list<string> */
+    private function qualitySignals(SeoAuditContext $context): array
+    {
+        $signals = [];
         if ((int) ($context->quality['anchors']['empty'] ?? 0) > 0) {
             $signals[] = 'empty_anchor_links';
         }
@@ -79,10 +105,18 @@ final readonly class SeoAuditSignalResolver
         if ((int) ($context->quality['htmlValidation']['issueCount'] ?? 0) > 0) {
             $signals[] = 'html_structure_issues';
         }
-        if ((int) count($context->international['missingReciprocal'] ?? []) > 0) {
+
+        return $signals;
+    }
+
+    /** @return list<string> */
+    private function crawlSignals(SeoAuditContext $context): array
+    {
+        $signals = [];
+        if (count($context->international['missingReciprocal'] ?? []) > 0) {
             $signals[] = 'hreflang_missing_reciprocal';
         }
-        if ((int) count($context->international['missingXDefault'] ?? []) > 0) {
+        if (count($context->international['missingXDefault'] ?? []) > 0) {
             $signals[] = 'hreflang_missing_x_default';
         }
         if (SeoAuditCrawlBudgetAnalyzer::hasData($context->crawlBudget)) {

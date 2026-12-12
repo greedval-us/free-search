@@ -36,6 +36,26 @@ class SavedQueryControllerTest extends TestCase
         $this->assertDatabaseCount('user_saved_queries', 2);
     }
 
+    public function test_queries_without_a_run_url_are_deduplicated_by_preview_within_each_owner(): void
+    {
+        $this->freezeTime();
+        $service = app(SavedQueryServiceInterface::class);
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        foreach ([$first, $second] as $user) {
+            foreach (['one', 'two', 'one'] as $index => $preview) {
+                $log = $user->requestLogs()->create([
+                    'method' => 'POST', 'path' => 'telegram/parser/start', 'module_key' => 'telegram',
+                    'query_preview' => $preview, 'request_data' => ['version' => $index],
+                ]);
+                $service->saveFromRequestLog($user, $log->id);
+            }
+            $this->assertSame(['two', 'one'], array_column($service->listForUser($user), 'query_preview'));
+            $this->assertSame(['version' => 2], $user->savedQueries()->where('query_preview', 'one')->sole()->payload);
+        }
+        $this->assertDatabaseCount('user_saved_queries', 4);
+    }
+
     public function test_store_calls_saved_query_service_and_redirects_back(): void
     {
         $user = User::factory()->create();

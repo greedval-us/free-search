@@ -42,7 +42,7 @@ class YouTubeParserReliabilityTest extends TestCase
         $this->freezeTime();
         config()->set('osint.parser_runs.queue.enabled', false);
         $user = $this->paidUser();
-        $first = $this->thread('thread-1', 'comment-1', 3, [['id' => 'reply-1', 'snippet' => ['textDisplay' => 'embedded']]]);
+        $first = $this->thread('thread-1', 'comment-1', 3, [['id' => 'reply-1', 'snippet' => ['textDisplay' => 'embedded', 'likeCount' => 7, 'publishedAt' => '2026-10-01T00:00:00Z']]]);
         $second = $this->thread('thread-2', 'comment-2', 1);
         $this->mock(YouTubeGatewayInterface::class, function ($mock) use ($first, $second): void {
             $mock->shouldReceive('commentThreads')->once()->with(['videoId' => 'pilot-video', 'maxResults' => 100])
@@ -73,6 +73,30 @@ class YouTubeParserReliabilityTest extends TestCase
         $payload = json_decode($this->get(route('youtube.parser.download-json', ['runId' => $run['runId']]))->assertOk()->streamedContent(), true);
         $this->assertSame(['comment-1', 'comment-2'], array_column($payload['commentsIndex'], 'commentId'));
         $this->assertSame(['reply-1', 'reply-2', 'reply-3', 'reply-4'], array_column($payload['repliesIndex'], 'replyId'));
+        $reply = $payload['repliesIndex'][0];
+        $this->assertSame(7, $reply['likeCount']);
+        $this->assertSame('https://youtube.com/@author', $reply['authorChannelUrl']);
+        $this->assertSame('2026-10-01T00:00:00Z', $reply['publishedAt']);
+        $this->assertSame('2026-10-02T00:00:00Z', $reply['updatedAt']);
+    }
+
+    public function test_embedded_reply_without_a_follow_up_page_keeps_its_author_and_edit_date(): void
+    {
+        Storage::fake('private');
+        $user = $this->paidUser();
+        $thread = $this->thread('thread', 'comment', 1, [$this->reply('embedded')]);
+        $gateway = $this->mock(YouTubeGatewayInterface::class);
+        $gateway->shouldReceive('commentThreads')->once()->andReturn(['items' => [$thread]]);
+        $gateway->shouldNotReceive('comments');
+        $store = app(YouTubeParserRunStore::class);
+        $run = $store->create($user->id, ['videoId' => 'pilot-video']);
+
+        $this->actingAs($user)->getJson(route('youtube.parser.status', ['runId' => $run['runId']]))
+            ->assertOk()->assertJsonPath('processedReplies', 1);
+
+        $reply = $store->get($user->id, $run['runId'])['data']['repliesIndex'][0];
+        $this->assertSame('https://youtube.com/@author', $reply['authorChannelUrl']);
+        $this->assertSame('2026-10-02T00:00:00Z', $reply['updatedAt']);
     }
 
     public function test_repeating_comment_cursor_fails_with_partial_export_instead_of_looping(): void
@@ -141,7 +165,11 @@ class YouTubeParserReliabilityTest extends TestCase
 
     private function reply(string $id): array
     {
-        return ['id' => $id, 'snippet' => ['textDisplay' => $id]];
+        return ['id' => $id, 'snippet' => [
+            'textDisplay' => $id,
+            'authorChannelUrl' => 'https://youtube.com/@author',
+            'updatedAt' => '2026-10-02T00:00:00Z',
+        ]];
     }
 
     public static function malformedPages(): array

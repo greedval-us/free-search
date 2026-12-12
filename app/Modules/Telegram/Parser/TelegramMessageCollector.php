@@ -4,6 +4,7 @@ namespace App\Modules\Telegram\Parser;
 
 use App\Modules\ParserSupport\ParserRunProgress;
 use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
+use App\Modules\Telegram\DTO\Response\Messages\ChannelMessagesDTO;
 use App\Modules\Telegram\Enums\TelegramParserStage;
 use App\Modules\Telegram\Presenters\TelegramMessagePresenter;
 use RuntimeException;
@@ -37,14 +38,51 @@ final readonly class TelegramMessageCollector
             $data['sourceInfoLoaded'] = true;
         }
 
+        $range = is_array($context['range'] ?? null) ? $context['range'] : [];
+        $offset = (int) ($cursor['messagesOffsetId'] ?? 0);
+        $filter = $this->filters($context, $range, $offset);
+        $page = $this->telegramService->getMessages($filter);
+        if ($page === null) {
+            throw new RuntimeException(__('errors.api.telegram.parser_messages_failed'));
+        }
+
+        $nextOffset = $this->nextOffset($page, $offset);
+        $cursor['messagesPage'] = (int) ($cursor['messagesPage'] ?? 0) + 1;
+        $cursor['messagesTotalHint'] = $page->count;
+        $cursor['messagesHasMore'] = $nextOffset !== null;
+
+        $presented = $this->messagePresenter->presentMessages($page->messages, $filter['peer']);
+        $data = $this->appendMessages($data, $presented, $range);
+        $stats['processedMessages'] = count($data['messages']);
+
+        if ($nextOffset !== null) {
+            $cursor['messagesOffsetId'] = $nextOffset;
+            $run['progress'] = $this->progress($stats['processedMessages'], $page->count, $cursor['messagesPage']);
+        } else {
+            $posts = ($data['isChannel'] ?? false) ? $this->commentPostIds($data['messages']) : [];
+            $cursor['commentPostIds'] = $posts;
+            $cursor['commentPostIndex'] = 0;
+            $cursor['commentOffsetId'] = 0;
+            $run['stage'] = $posts === [] ? TelegramParserStage::Finishing->value : TelegramParserStage::Comments->value;
+            $run['progress'] = $posts === [] ? ParserRunProgress::FINISHING : TelegramParserStage::COMMENTS_START_PROGRESS;
+        }
+
+        $run['data'] = $data;
+        $run['cursor'] = $cursor;
+        $run['stats'] = $stats;
+
+        return $run;
+    }
+
+    private function filters(array $context, array $range, int $offset): array
+    {
         $filter = [
             'peer' => (string) ($context['chatUsername'] ?? ''),
             'q' => (string) ($context['keyword'] ?? ''),
             'limit' => self::MESSAGE_LIMIT,
-            'offset_id' => (int) ($cursor['messagesOffsetId'] ?? 0),
+            'offset_id' => $offset,
         ];
 
-        $range = is_array($context['range'] ?? null) ? $context['range'] : [];
         if (! empty($range['minTimestamp'])) {
             $filter['min_date'] = max(0, (int) $range['minTimestamp'] - 1);
         }
@@ -52,18 +90,32 @@ final readonly class TelegramMessageCollector
             $filter['max_date'] = (int) $range['maxTimestamp'] + 1;
         }
 
-        $dto = $this->telegramService->getMessages($filter);
-        if ($dto === null) {
-            throw new RuntimeException(__('errors.api.telegram.parser_messages_failed'));
+        return $filter;
+    }
+
+    private function nextOffset(ChannelMessagesDTO $page, int $previous): ?int
+    {
+        // Advance on raw IDs, even when the page is short or every message is filtered out.
+        $next = null;
+        foreach ($page->messages as $message) {
+            if ($message->id > 0 && ($next === null || $message->id < $next)) {
+                $next = $message->id;
+            }
         }
 
-        $cursor['messagesPage'] = (int) ($cursor['messagesPage'] ?? 0) + 1;
-        $cursor['messagesTotalHint'] = (int) ($dto->count ?? ($cursor['messagesTotalHint'] ?? 0));
+        if ($next !== null && $previous > 0 && $next >= $previous) {
+            throw new RuntimeException('Telegram message pagination did not advance.');
+        }
+
+        return $next;
+    }
+
+    private function appendMessages(array $data, array $presented, array $range): array
+    {
         $messageIds = is_array($data['messageIds'] ?? null) ? $data['messageIds'] : [];
         $messages = is_array($data['messages'] ?? null) ? $data['messages'] : [];
         $reactionsIndex = is_array($data['reactionsIndex'] ?? null) ? $data['reactionsIndex'] : [];
 
-        $presented = $this->messagePresenter->presentMessages($dto->messages ?? [], (string) ($context['chatUsername'] ?? ''));
         foreach ($presented as $message) {
             if (! is_array($message)) {
                 continue;
@@ -85,55 +137,32 @@ final readonly class TelegramMessageCollector
             TelegramReactionIndex::append($reactionsIndex, $message, $messageId);
         }
 
-        $stats['processedMessages'] = count($messages);
-        $pageIds = array_values(array_filter(array_map(static fn ($message): int => (int) $message->id, $dto->messages), static fn (int $id): bool => $id > 0));
-        $nextOffsetId = $pageIds === [] ? null : min($pageIds);
-        $previousOffsetId = (int) ($cursor['messagesOffsetId'] ?? 0);
-        if ($nextOffsetId !== null && $previousOffsetId > 0 && $nextOffsetId >= $previousOffsetId) {
-            throw new RuntimeException('Telegram message pagination did not advance.');
-        }
-        // A short page can still have a continuation; only an empty page ends collection.
-        $hasMore = $nextOffsetId !== null;
-        $cursor['messagesHasMore'] = $hasMore;
-
-        if (! $hasMore) {
-            $isChannel = (bool) ($data['isChannel'] ?? false);
-            $commentPostIds = [];
-
-            if ($isChannel) {
-                foreach ($messages as $message) {
-                    $repliesCount = (int) ($message['repliesCount'] ?? 0);
-                    if ($repliesCount > 0) {
-                        $commentPostIds[] = (int) ($message['id'] ?? 0);
-                    }
-                }
-            }
-
-            $data['isChannel'] = $isChannel;
-            $cursor['commentPostIds'] = array_values(array_filter($commentPostIds, static fn (int $id): bool => $id > 0));
-            $cursor['commentPostIndex'] = 0;
-            $cursor['commentOffsetId'] = 0;
-            $run['stage'] = count($cursor['commentPostIds']) > 0
-                ? TelegramParserStage::Comments->value
-                : TelegramParserStage::Finishing->value;
-            $run['progress'] = count($cursor['commentPostIds']) > 0 ? 70 : ParserRunProgress::FINISHING;
-        } else {
-            $cursor['messagesOffsetId'] = $nextOffsetId;
-            $totalHint = max(0, (int) ($cursor['messagesTotalHint'] ?? 0));
-            if ($totalHint > 0) {
-                $run['progress'] = min(70, max(2, (int) floor((count($messages) / $totalHint) * 70)));
-            } else {
-                $run['progress'] = min(70, 2 + ((int) $cursor['messagesPage'] * 4));
-            }
-        }
-
         $data['messages'] = $messages;
         $data['messageIds'] = $messageIds;
         $data['reactionsIndex'] = $reactionsIndex;
-        $run['data'] = $data;
-        $run['cursor'] = $cursor;
-        $run['stats'] = $stats;
 
-        return $run;
+        return $data;
+    }
+
+    /** @return list<int> */
+    private function commentPostIds(array $messages): array
+    {
+        $ids = [];
+        foreach ($messages as $message) {
+            $id = (int) ($message['id'] ?? 0);
+            if ($id > 0 && (int) ($message['repliesCount'] ?? 0) > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    private function progress(int $processed, int $total, int $page): int
+    {
+        $end = TelegramParserStage::COMMENTS_START_PROGRESS;
+        $progress = $total > 0 ? intdiv($processed * $end, $total) : 2 + $page * 4;
+
+        return min($end, max(2, $progress));
     }
 }

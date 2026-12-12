@@ -24,7 +24,7 @@ final class BroadcastBotMessage extends Command
 
             return self::FAILURE;
         }
-        $query = BotLink::query()->where('broadcasts_enabled', true)
+        $query = BotLink::query()->with(['user', 'chat'])->where('broadcasts_enabled', true)
             ->when($locale !== null, fn ($query) => $query->where('locale', $locale));
         if ($this->option('dry-run')) {
             $this->info('Opted-in links: '.$query->count().'. Access will be rechecked on delivery. Nothing queued.');

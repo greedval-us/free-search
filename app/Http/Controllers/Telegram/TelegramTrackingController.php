@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Telegram;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Telegram\TelegramTrackingRequest;
-use App\Modules\Telegram\Tracking\Contracts\TrackingGateway;
 use App\Modules\Telegram\Tracking\TrackingCapacity;
 use App\Modules\Telegram\Tracking\TrackingConfig;
+use App\Modules\Telegram\Tracking\TrackingOperations;
 use App\Modules\Telegram\Tracking\TrackingPresenter;
 use App\Modules\Telegram\Tracking\TrackingReports;
 use App\Modules\Telegram\Tracking\TrackingService;
@@ -18,8 +18,13 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class TelegramTrackingController extends Controller
 {
-    public function __construct(private readonly TrackingConfig $config, private readonly TrackingService $service,
-        private readonly TrackingReports $reports, private readonly TrackingPresenter $presenter) {}
+    public function __construct(
+        private readonly TrackingConfig $config,
+        private readonly TrackingService $service,
+        private readonly TrackingReports $reports,
+        private readonly TrackingPresenter $presenter,
+        private readonly TrackingOperations $operations,
+    ) {}
 
     public function index(Request $request, TrackingCapacity $capacity): JsonResponse
     {
@@ -27,27 +32,52 @@ final class TelegramTrackingController extends Controller
         $query = $this->reports->available($request->user()->id);
         $tasks = $query->with('sources')->withCount('messages')->latest('id')->simplePaginate($this->config->integer('list_page_size'));
 
-        return response()->json(['ok' => true, 'items' => collect($tasks->items())->map($this->presenter->task(...)),
-            'has_more' => $tasks->hasMorePages(), ...$usage,
-            'max_sources' => $this->config->integer('max_sources'), 'keyword_min_length' => $this->config->integer('keyword_min_length'),
-            'interval_hours' => $this->config->interval(), 'max_interval_hours' => $this->config->integer('max_interval_hours'),
-            'retention_days' => $this->config->integer('retention_days'), 'duration_months' => $this->config->integer('duration_months')]);
+        return response()->json([
+            'ok' => true,
+            'items' => collect($tasks->items())->map($this->presenter->task(...)),
+            'has_more' => $tasks->hasMorePages(),
+            ...$usage,
+            ...$this->presenter->limits(),
+        ]);
     }
 
-    public function validateGroups(TelegramTrackingRequest $request, TrackingGateway $gateway): JsonResponse
+    public function validateGroups(TelegramTrackingRequest $request): JsonResponse
     {
-        $sources = $gateway->resolve($request->validated('groups'));
+        if ($request->header('Prefer') === 'respond-async') {
+            return $this->enqueue($request, create: false);
+        }
 
-        return response()->json(['ok' => true, 'groups' => array_map(static fn ($source) => [
-            'title' => $source['title'], 'peer_id' => $source['peer_id'],
-        ], $sources)]);
+        return response()->json(['ok' => true, 'groups' => $this->service->validateGroups($request->validated('groups'))]);
     }
 
     public function store(TelegramTrackingRequest $request): JsonResponse
     {
+        if ($request->header('Prefer') === 'respond-async') {
+            return $this->enqueue($request, create: true);
+        }
         $task = $this->service->create($request->user(), $request->validated());
 
         return response()->json(['ok' => true, 'id' => $task->id], 201);
+    }
+
+    public function status(Request $request, string $operation): JsonResponse
+    {
+        $state = $this->operations->status($request->user()->id, $operation);
+
+        return response()->json(['ok' => true, ...$state], isset($state['pending']) ? 202 : 200)
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function enqueue(TelegramTrackingRequest $request, bool $create): JsonResponse
+    {
+        $id = $this->operations->start($request->user(), $request->validated(), $create);
+        $url = route('telegram.tracking.status', ['operation' => $id], absolute: false);
+
+        return response()->json([
+            'ok' => true,
+            'status_url' => $url,
+            'timeout_seconds' => $this->config->integer('validation_timeout_seconds'),
+        ], 202)->header('Location', $url)->header('Preference-Applied', 'respond-async');
     }
 
     public function change(TelegramTrackingRequest $request, int $tracking): JsonResponse
@@ -62,7 +92,11 @@ final class TelegramTrackingController extends Controller
         $task = $this->reports->available($request->user()->id)->findOrFail($tracking);
         $items = $task->messages()->with('source')->latest('id')->simplePaginate($this->config->integer('message_page_size'));
 
-        return response()->json(['ok' => true, 'items' => collect($items->items())->map(TrackingPresenter::message(...)), 'has_more' => $items->hasMorePages()]);
+        return response()->json([
+            'ok' => true,
+            'items' => collect($items->items())->map(TrackingPresenter::message(...)),
+            'has_more' => $items->hasMorePages(),
+        ]);
     }
 
     public function download(Request $request, int $tracking, string $format): Response

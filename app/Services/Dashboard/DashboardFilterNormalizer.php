@@ -6,15 +6,6 @@ use App\Support\Dashboard\DashboardModuleRegistry;
 
 class DashboardFilterNormalizer
 {
-    /**
-     * @var array<string, int>
-     */
-    private array $periodDays = [
-        '7d' => 7,
-        '30d' => 30,
-        '90d' => 90,
-    ];
-
     public function __construct(
         private readonly DashboardModuleRegistry $moduleRegistry,
     ) {}
@@ -27,7 +18,7 @@ class DashboardFilterNormalizer
     {
         $moduleKey = (string) ($filters['module_key'] ?? '');
         $query = trim((string) ($filters['query'] ?? ''));
-        $period = (string) ($filters['period'] ?? '30d');
+        $period = DashboardPeriod::tryFrom((string) ($filters['period'] ?? '')) ?? DashboardPeriod::Last30Days;
         $dateFrom = trim((string) ($filters['date_from'] ?? ''));
         $dateTo = trim((string) ($filters['date_to'] ?? ''));
 
@@ -35,21 +26,12 @@ class DashboardFilterNormalizer
             $moduleKey = '';
         }
 
-        if (! array_key_exists($period, $this->periodDays)) {
-            $period = '30d';
-        }
-
         return [
             'module_key' => $moduleKey,
             'query' => mb_substr($query, 0, 120),
-            'period' => $period,
+            'period' => $period->value,
             'date_from' => $dateFrom,
             'date_to' => $dateTo,
         ];
-    }
-
-    public function resolvePeriodDays(string $period): int
-    {
-        return $this->periodDays[$period] ?? 0;
     }
 }

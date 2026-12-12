@@ -9,6 +9,7 @@ use App\Models\RequestLog;
 use App\Models\User;
 use App\Models\UserSubscription;
 use App\Modules\ParserSupport\Enums\ParserRunStatus;
+use App\Support\Access\Enums\AccountPlan;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,7 @@ final class AdminControlAnalyticsService
             ->first();
 
         $paidSubscriptions = UserSubscription::query()
-            ->whereIn('plan', [User::SUBSCRIPTION_PLAN_PLUS, User::SUBSCRIPTION_PLAN_PRO])
+            ->whereIn('plan', [AccountPlan::Plus->value, AccountPlan::Pro->value])
             ->select('user_id', 'plan')
             ->selectRaw(
                 'CASE WHEN status = ? AND starts_at <= ? AND ends_at > ? THEN user_id END AS active_user_id',
@@ -48,8 +49,8 @@ final class AdminControlAnalyticsService
         $paid = DB::query()->fromSub($paidSubscriptions, 'paid_subscriptions')
             ->selectRaw('COUNT(DISTINCT user_id) AS total')
             ->selectRaw('COUNT(DISTINCT active_user_id) AS active')
-            ->selectRaw('COUNT(DISTINCT CASE WHEN plan = ? THEN active_user_id END) AS plus_active', [User::SUBSCRIPTION_PLAN_PLUS])
-            ->selectRaw('COUNT(DISTINCT CASE WHEN plan = ? THEN active_user_id END) AS pro_active', [User::SUBSCRIPTION_PLAN_PRO])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN plan = ? THEN active_user_id END) AS plus_active', [AccountPlan::Plus->value])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN plan = ? THEN active_user_id END) AS pro_active', [AccountPlan::Pro->value])
             ->first();
 
         // Keep the all-time count separate so the other metrics can use the created_at index.

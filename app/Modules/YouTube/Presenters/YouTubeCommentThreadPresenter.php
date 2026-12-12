@@ -25,15 +25,25 @@ class YouTubeCommentThreadPresenter
             'updatedAt' => (string) Arr::get($snippet, 'updatedAt', ''),
             'replyCount' => (int) Arr::get($item, 'snippet.totalReplyCount', 0),
             'replies' => collect(Arr::get($item, 'replies.comments', []))
-                ->map(fn (array $reply): array => [
-                    'id' => (string) ($reply['id'] ?? ''),
-                    'author' => (string) Arr::get($reply, 'snippet.authorDisplayName', ''),
-                    'text' => (string) Arr::get($reply, 'snippet.textDisplay', ''),
-                    'likeCount' => (int) Arr::get($reply, 'snippet.likeCount', 0),
-                    'publishedAt' => (string) Arr::get($reply, 'snippet.publishedAt', ''),
-                ])
+                ->map(fn (array $reply): array => $this->presentReply($reply) + ['likeCount' => 0])
                 ->values()
                 ->all(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function presentReply(array $item): array
+    {
+        $snippet = (array) ($item['snippet'] ?? []);
+
+        return [
+            'id' => (string) ($item['id'] ?? ''),
+            'author' => (string) ($snippet['authorDisplayName'] ?? ''),
+            'authorChannelUrl' => (string) ($snippet['authorChannelUrl'] ?? ''),
+            'text' => (string) ($snippet['textDisplay'] ?? ''),
+            ...(isset($snippet['likeCount']) ? ['likeCount' => (int) $snippet['likeCount']] : []),
+            'publishedAt' => (string) ($snippet['publishedAt'] ?? ''),
+            'updatedAt' => (string) ($snippet['updatedAt'] ?? ''),
         ];
     }
 }

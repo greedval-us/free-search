@@ -2,9 +2,15 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property array<string, mixed>|null $payload
+ * @property CarbonImmutable|null $last_used_at
+ * @property CarbonImmutable|null $created_at
+ */
 class UserSavedQuery extends Model
 {
     protected $fillable = [

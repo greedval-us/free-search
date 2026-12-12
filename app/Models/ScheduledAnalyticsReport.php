@@ -2,22 +2,18 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-abstract class ScheduledAnalyticsReport extends Model
+/**
+ * @property CarbonImmutable $date_from
+ * @property CarbonImmutable $date_to
+ * @property bool $quota_charged
+ * @property CarbonImmutable|null $quota_charged_at
+ * @property string|null $quota_receipt_id
+ */
+abstract class ScheduledAnalyticsReport extends ScheduledReport
 {
-    public const PENDING = 'pending';
-
-    public const PROCESSING = 'processing';
-
-    public const COMPLETED = 'completed';
-
-    public const FAILED = 'failed';
-
-    protected $guarded = ['id'];
-
     protected $hidden = [
         'data', 'lease_token', 'lease_until', 'quota_charged', 'quota_charged_at',
         'quota_receipt_id', 'completion_notified_at',
@@ -41,11 +37,6 @@ abstract class ScheduledAnalyticsReport extends Model
         ];
     }
 
-    public function scopeForUser(Builder $query, int $userId): void
-    {
-        $query->where('user_id', $userId);
-    }
-
     public function scopeHistoryForUser(Builder $query, int $userId): void
     {
         $query->forUser($userId)->with('schedule')
@@ -55,23 +46,10 @@ abstract class ScheduledAnalyticsReport extends Model
             ])->latest('id');
     }
 
+    public function target(): string
+    {
+        return $this->getAttribute($this->targetColumn());
+    }
+
     abstract public function targetColumn(): string;
-
-    public function scopeLeaseAvailable(Builder $query): void
-    {
-        $query->where(fn (Builder $q) => $q->whereNull('lease_until')->orWhere('lease_until', '<=', now()));
-    }
-
-    public function scopeAvailableForDispatch(Builder $query): void
-    {
-        $query->where(fn (Builder $q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))
-            ->leaseAvailable();
-    }
-
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
-    }
-
-    abstract public function schedule(): BelongsTo;
 }

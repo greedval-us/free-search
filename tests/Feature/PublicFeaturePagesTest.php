@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\ParserSupport\ParserRunConfig;
 use App\Services\PublicSite\PublicFeatureCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -64,10 +65,20 @@ class PublicFeaturePagesTest extends TestCase
             'telegram_tracking.retention_days' => 9,
             'osint.parser_runs.retention_days' => 12,
         ]);
+        app()->forgetInstance(ParserRunConfig::class);
 
         $this->get('/features/telegram-tracking')->assertInertia(fn (Assert $page) => $page
             ->where('policy.hours', 8)->where('policy.sources', 2)
             ->where('policy.days', 9)->where('policy.parserDays', 12));
+    }
+
+    public function test_public_parser_retention_matches_the_minimum_used_by_storage(): void
+    {
+        config(['osint.parser_runs.retention_days' => 0]);
+        app()->forgetInstance(ParserRunConfig::class);
+
+        $this->get('/features/telegram-tracking')->assertInertia(fn (Assert $page) => $page
+            ->where('policy.parserDays', 1));
     }
 
     public function test_registration_flag_and_authenticated_user_are_preserved(): void

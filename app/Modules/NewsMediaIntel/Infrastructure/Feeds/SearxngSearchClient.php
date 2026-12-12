@@ -17,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 final class SearxngSearchClient implements SearxngSearchClientInterface
 {
+    private const CONNECT_TIMEOUT_SECONDS = 3;
+
     public function __construct(
         private readonly NewsMediaIntelConfig $config,
         private readonly ExternalServiceLogger $externalServiceLogger,
@@ -32,117 +34,109 @@ final class SearxngSearchClient implements SearxngSearchClientInterface
         $query = trim($query);
         $options = (new SearxngOptionsResolver($this->config))->resolve($options);
         $deadline = min($deadline ?? INF, microtime(true) + $this->config->searxngRequestBudgetSeconds());
-        $coverage = [
-            'pagesRequested' => 0, 'pagesLoaded' => 0, 'truncated' => false,
-            'stopReason' => $query === '' ? 'empty_query' : 'page_limit',
-            'unresponsiveEngines' => [], 'engines' => [], 'estimatedTotal' => null,
-            'categories' => $options->categories, 'language' => $options->language,
-            'timeRange' => $options->timeRange, 'requestedEngines' => $options->engines,
-            'maxPages' => $options->maxPages,
-        ];
+        $summary = new SearxngSearchSummary($options, $this->mapper);
         if ($query === '') {
-            return new NewsSearchResultDTO([], $coverage);
+            return $summary->result([], 'empty_query');
         }
+
         $endpoint = $this->endpoint();
         // Web visibility needs distinct URLs even when syndicated pages share their text.
         $index = $this->deduplicator->newIndex(byContent: ! in_array('general', $options->categories, true));
-        $items = $seenPages = $suggestions = $corrections = $answers = $infoboxes = [];
-        $position = 0;
+        $items = $seenPages = [];
+        $stopReason = 'page_limit';
 
         for ($page = 1; $page <= $options->maxPages; $page++) {
             $remaining = $deadline - microtime(true);
             if ($remaining <= 0) {
-                $coverage['stopReason'] = 'deadline';
+                $stopReason = 'deadline';
                 break;
             }
-            $coverage['pagesRequested']++;
-            try {
-                $response = Http::asForm()->acceptJson()->withoutRedirecting()
-                    ->connectTimeout(min(3, $remaining))
-                    ->timeout(min($this->config->searxngTimeoutSeconds(), $remaining))
-                    ->post($endpoint, $this->parameters($query, $page, $options));
-            } catch (ConnectionException $exception) {
-                $this->externalServiceLogger->logConnectionFailure('searxng', 'news_search', $exception, ['page' => $page]);
+
+            $summary->recordRequest();
+            $payload = $this->fetchPage($endpoint, $this->parameters($query, $page, $options), $remaining);
+            if (is_string($payload)) {
                 if ($items === []) {
                     throw $this->unavailable();
                 }
-                $coverage['stopReason'] = 'connection_error';
+                $stopReason = $payload;
                 break;
             }
-            if (! $response->successful()) {
-                $this->externalServiceLogger->logHttpFailure('searxng', 'news_search', $response->status(), ['page' => $page]);
-                if ($items === []) {
-                    throw $this->unavailable();
-                }
-                $coverage['stopReason'] = 'http_error';
-                break;
-            }
-            $payload = $response->json();
-            if (! is_array($payload) || ! is_array($payload['results'] ?? null) || isset($payload['error'])) {
-                $this->externalServiceLogger->logFallback('searxng', 'news_search', 'invalid_json_results', ['page' => $page]);
-                if ($items === []) {
-                    throw $this->unavailable();
-                }
-                $coverage['stopReason'] = 'invalid_response';
-                break;
-            }
-            $coverage['pagesLoaded']++;
-            $coverage['unresponsiveEngines'] = $this->mapper->uniqueRecords([
-                ...$coverage['unresponsiveEngines'], ...$this->mapper->unresponsiveEngines($payload['unresponsive_engines'] ?? []),
-            ], 32);
-            if (is_int($payload['number_of_results'] ?? null) && $payload['number_of_results'] >= 0) {
-                $coverage['estimatedTotal'] = max($coverage['estimatedTotal'] ?? 0, $payload['number_of_results']);
-            }
-            $suggestions = $this->mapper->uniqueTexts([...$suggestions, ...$this->mapper->texts($payload['suggestions'] ?? [])]);
-            $corrections = $this->mapper->uniqueTexts([...$corrections, ...$this->mapper->texts($payload['corrections'] ?? [])]);
-            $answers = array_slice($this->mapper->uniqueTexts([...$answers, ...$this->mapper->answers($payload['answers'] ?? [])]), 0, 10);
-            $infoboxes = $this->mapper->uniqueRecords([...$infoboxes, ...$this->mapper->infoboxes($payload['infoboxes'] ?? [])], 5);
+
+            $pageItems = $summary->addPage($payload);
             if ($payload['results'] === []) {
-                if ($coverage['unresponsiveEngines'] !== []) {
+                $stopReason = 'exhausted';
+                if ($summary->hasUnresponsiveEngines()) {
                     $this->externalServiceLogger->logFallback('searxng', 'news_search', 'engines_unavailable');
                     if ($items === []) {
                         throw $this->unavailable();
                     }
-                    $coverage['stopReason'] = 'engines_unavailable';
-                } else {
-                    $coverage['stopReason'] = 'exhausted';
+                    $stopReason = 'engines_unavailable';
                 }
                 break;
             }
-            $pageItems = [];
-            foreach ($payload['results'] as $result) {
-                // This is the observed merged-list ordinal, never an engine-specific rank.
-                $mention = $this->mapper->mention($result, ++$position, $options->categories);
-                if ($mention !== null) {
-                    $pageItems[] = $mention;
-                    $coverage['engines'] = array_values(array_unique([...$coverage['engines'], ...$mention->engines]));
-                }
+            if ($pageItems === []) {
+                $stopReason = 'invalid_results';
+                break;
             }
-            // Engines can ignore pageno. Exclude our changing ordinal from the fingerprint.
-            $fingerprint = hash('sha256', serialize(array_map(static fn (NewsMentionDTO $mention): array => [
-                $mention->link, $mention->title, $mention->snippet, $mention->publishedAt, $mention->engines, $mention->category,
-            ], $pageItems)));
-            if ($pageItems !== [] && isset($seenPages[$fingerprint])) {
-                $coverage['stopReason'] = 'repeated_page';
+
+            $fingerprint = $this->pageFingerprint($pageItems);
+            if (isset($seenPages[$fingerprint])) {
+                $stopReason = 'repeated_page';
                 break;
             }
             $seenPages[$fingerprint] = true;
             $index->add($pageItems);
             $items = $index->mentions();
             if (count($items) >= $this->config->maxMentions()) {
-                $coverage['stopReason'] = 'result_limit';
-                break;
-            }
-            if ($pageItems === []) {
-                $coverage['stopReason'] = 'invalid_results';
+                $stopReason = 'result_limit';
                 break;
             }
         }
-        sort($coverage['engines']);
-        $coverage['truncated'] = $coverage['stopReason'] !== 'exhausted' || $coverage['unresponsiveEngines'] !== [];
 
-        return new NewsSearchResultDTO(array_slice($items, 0, $this->config->maxMentions()), $coverage,
-            $suggestions, $corrections, $answers, $infoboxes);
+        return $summary->result(array_slice($items, 0, $this->config->maxMentions()), $stopReason);
+    }
+
+    /**
+     * @param  array<string, int|string>  $parameters
+     * @return array<string, mixed>|'connection_error'|'http_error'|'invalid_response'
+     */
+    private function fetchPage(string $endpoint, array $parameters, float $remaining): array|string
+    {
+        $context = ['page' => $parameters['pageno']];
+        try {
+            $response = Http::asForm()->acceptJson()->withoutRedirecting()
+                ->connectTimeout(min(self::CONNECT_TIMEOUT_SECONDS, $remaining))
+                ->timeout(min($this->config->searxngTimeoutSeconds(), $remaining))
+                ->post($endpoint, $parameters);
+        } catch (ConnectionException $exception) {
+            $this->externalServiceLogger->logConnectionFailure('searxng', 'news_search', $exception, $context);
+
+            return 'connection_error';
+        }
+
+        if (! $response->successful()) {
+            $this->externalServiceLogger->logHttpFailure('searxng', 'news_search', $response->status(), $context);
+
+            return 'http_error';
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload) || ! is_array($payload['results'] ?? null) || isset($payload['error'])) {
+            $this->externalServiceLogger->logFallback('searxng', 'news_search', 'invalid_json_results', $context);
+
+            return 'invalid_response';
+        }
+
+        return $payload;
+    }
+
+    /** @param list<NewsMentionDTO> $mentions */
+    private function pageFingerprint(array $mentions): string
+    {
+        // Engines can ignore pageno. Exclude our changing ordinal from the fingerprint.
+        return hash('sha256', serialize(array_map(static fn (NewsMentionDTO $mention): array => [
+            $mention->link, $mention->title, $mention->snippet, $mention->publishedAt, $mention->engines, $mention->category,
+        ], $mentions)));
     }
 
     private function endpoint(): string

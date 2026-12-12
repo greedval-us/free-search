@@ -2,22 +2,11 @@
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
-
-type TopPost = {
-    id: number;
-    date: number;
-    message: string;
-    telegramUrl: string | null;
-    views: number;
-    forwards: number;
-    replies: number;
-    reactions: number;
-    mediaLabel: string | null;
-    score: number;
-};
+import { telegramMediaLabel } from '../../../media-label';
+import type { TelegramAnalyticsSummary } from '../../../types';
 
 defineProps<{
-    posts: TopPost[];
+    posts: TelegramAnalyticsSummary['summary']['topPosts'];
 }>();
 
 const { t, locale } = useI18n();
@@ -70,8 +59,12 @@ const { formatUnixDate: formatDate } = useLocaleFormatters(locale);
                         >
                             <span>#{{ index + 1 }}</span>
                             <span>{{ formatDate(post.date) }}</span>
-                            <span v-if="post.mediaLabel">{{
-                                post.mediaLabel
+                            <span v-if="post.mediaType || post.mediaLabel">{{
+                                telegramMediaLabel(
+                                    t,
+                                    post.mediaType,
+                                    post.mediaLabel
+                                )
                             }}</span>
                         </div>
                         <p class="line-clamp-3 text-sm leading-relaxed">

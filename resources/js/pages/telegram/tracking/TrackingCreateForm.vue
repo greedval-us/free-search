@@ -27,7 +27,11 @@ const canCreate = computed(
 </script>
 
 <template>
-    <form class="min-w-0 space-y-4" @submit.prevent="$emit('create')">
+    <form
+        class="min-w-0 space-y-4"
+        :inert="busy"
+        @submit.prevent="$emit('create')"
+    >
         <p
             v-if="!limits.remaining"
             role="status"

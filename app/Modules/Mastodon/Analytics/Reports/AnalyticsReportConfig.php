@@ -7,9 +7,15 @@ use App\Support\Reports\Scheduling\SocialReportConfig;
 
 final class AnalyticsReportConfig extends SocialReportConfig
 {
-    public const MODULE = 'mastodon';
+    public static function moduleKey(): string
+    {
+        return 'mastodon';
+    }
 
-    public const SCHEDULE = MastodonAnalyticsSchedule::class;
+    public static function scheduleModel(): string
+    {
+        return MastodonAnalyticsSchedule::class;
+    }
 
     public static function error(string $reason): AnalyticsReportException
     {

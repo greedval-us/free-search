@@ -10,6 +10,8 @@ Module использует YouTube Data API v3: video Search, comments preview/
 
 Controllers вызывают `YouTubeSearchApplicationService`, `YouTubeAnalyticsApplicationService` и `YouTubeParserApplicationService`. Actions работают через `YouTubeGatewayInterface`; implementation использует `YouTubeDataApiClient`. Parser collector проходит comments и replies, snapshot builder фиксирует результат, export builder создаёт summary/comments/replies sheets.
 
+Парсер сохраняет ссылку на канал автора и дату редактирования как для вложенных ответов, так и для отдельно загруженных страниц. Если ответ с тем же ID приходит повторно, новые данные дополняют сохранённую запись. Порядок ответов сохраняется после возобновления сбора. В сводке Excel авторы группируются по URL канала, а при пустом URL используется имя автора.
+
 Frontend: `resources/js/pages/YouTube.vue`, tabs и composables в `pages/youtube`.
 
 Просмотр и скачивание отчёта используют параметры последнего успешного запроса аналитики. Правки формы до повторного запуска на отчёт не влияют.

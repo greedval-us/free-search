@@ -7,9 +7,15 @@ use App\Support\Reports\Scheduling\SocialReportConfig;
 
 final class AnalyticsReportConfig extends SocialReportConfig
 {
-    public const MODULE = 'telegram';
+    public static function moduleKey(): string
+    {
+        return 'telegram';
+    }
 
-    public const SCHEDULE = TelegramAnalyticsSchedule::class;
+    public static function scheduleModel(): string
+    {
+        return TelegramAnalyticsSchedule::class;
+    }
 
     public static function error(string $reason): AnalyticsReportException
     {
