@@ -4,6 +4,8 @@ namespace App\Modules\YouTube\Support;
 
 final class YouTubeApiConfig
 {
+    public const ANALYTICS_PAGE_SIZE = 50;
+
     /**
      * @param  array<string, mixed>  $config
      */

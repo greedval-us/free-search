@@ -27,7 +27,7 @@ final class SubscriptionActivationService
                 ->lockForUpdate()
                 ->first();
 
-            if ($token === null) {
+            if ($token === null || $token->duration_days < 1) {
                 throw SubscriptionActivationException::invalid();
             }
 
@@ -48,7 +48,7 @@ final class SubscriptionActivationService
             $subscription = $this->subscriptions->replace($user, $plan, [
                 'source' => 'activation_token',
                 'activation_token_id' => $token->id,
-            ]);
+            ], durationDays: $token->duration_days);
 
             $token->forceFill([
                 'used_at' => $now,

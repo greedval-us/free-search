@@ -3,18 +3,20 @@
 namespace App\Modules\Telegram\Presenters;
 
 use App\Modules\Telegram\Enums\TelegramMediaKind;
-use App\Modules\Telegram\Enums\TelegramReactionIdentityKind;
-use App\Modules\Telegram\Enums\TelegramReactionLabel;
 
 class TelegramMessagePresenter
 {
+    public function __construct(
+        private readonly TelegramReactionPresenter $reactions = new TelegramReactionPresenter,
+        private readonly TelegramGiftPresenter $gifts = new TelegramGiftPresenter,
+    ) {}
+
     public function presentMessages(array $messages, string $chatUsername): array
     {
         $items = [];
 
         foreach ($messages as $message) {
-            $reactions = $this->extractReactions($message);
-            $gifts = $this->extractGiftSummary($message);
+            $reactions = $this->reactions->present($message);
 
             $items[] = [
                 'id' => $message->id,
@@ -30,9 +32,9 @@ class TelegramMessagePresenter
                 'repliesCount' => $message->replies?->replies,
                 'telegramUrl' => $this->buildTelegramUrl($chatUsername, $message->id),
                 'media' => $this->extractMediaSummary($message),
-                'reactions' => $reactions,
-                'reactionSenderIds' => $this->extractReactionSenderIds($message),
-                'gifts' => $gifts,
+                'reactions' => $reactions['items'],
+                'reactionSenderIds' => $reactions['senderIds'],
+                'gifts' => $this->gifts->present($message),
             ];
         }
 
@@ -83,84 +85,6 @@ class TelegramMessagePresenter
         ];
     }
 
-    private function extractReactions(object $message): array
-    {
-        $result = [];
-        $senderIdsByReaction = $this->extractReactionSenderIdsByReaction($message);
-
-        if (! is_array($message->reactions ?? null)) {
-            return $result;
-        }
-
-        foreach ($message->reactions as $reaction) {
-            $emoji = trim((string) ($reaction->display ?? $reaction->emoticon ?? ''));
-            $count = (int) ($reaction->count ?? 0);
-            $type = (string) ($reaction->reaction_type ?? '');
-            $isPaid = (bool) ($reaction->is_paid ?? false);
-
-            if (($isPaid || str_contains(strtolower($type), 'paid')) && $emoji === '') {
-                $emoji = TelegramReactionLabel::Paid->value;
-            }
-
-            if ($emoji === '' && str_contains(strtolower($type), 'custom')) {
-                $emoji = TelegramReactionLabel::Custom->value;
-            }
-
-            if ($emoji === '' && $count <= 0) {
-                continue;
-            }
-
-            $identity = $this->describeReaction([
-                'display' => $emoji,
-                'reaction_type' => $type,
-                'document_id' => $reaction->document_id ?? null,
-                'is_paid' => $isPaid,
-                'emoticon' => $reaction->emoticon ?? null,
-                'reaction' => $reaction->raw['reaction'] ?? null,
-            ]);
-
-            $key = $identity['key'] ?? TelegramReactionIdentityKind::Label->key(md5($emoji !== '' ? $emoji : 'reaction'));
-
-            $result[] = [
-                'key' => $key,
-                'emoji' => $identity['label'] ?? ($emoji !== '' ? $emoji : TelegramReactionLabel::Reaction->value),
-                'count' => $count,
-                'senderIds' => $senderIdsByReaction[$key] ?? [],
-            ];
-        }
-
-        return $result;
-    }
-
-    private function extractReactionSenderIds(object $message): array
-    {
-        return $this->flattenSenderMap($this->extractReactionSenderIdsByReaction($message));
-    }
-
-    private function extractGiftSummary(object $message): array
-    {
-        $raw = is_array($message->raw ?? null) ? $message->raw : [];
-        $entries = [];
-
-        $this->collectGiftEntries($raw['action'] ?? null, $entries);
-        $this->collectGiftEntries($raw['media'] ?? null, $entries);
-
-        $senderIds = [];
-        $types = [];
-
-        foreach ($entries as $entry) {
-            $senderIds = array_merge($senderIds, $entry['senderIds']);
-            $types[] = $entry['label'];
-        }
-
-        return [
-            'hasGift' => ! empty($entries),
-            'types' => array_values(array_unique($types)),
-            'senderIds' => array_values(array_unique(array_filter($senderIds, static fn (int $id): bool => $id > 0))),
-            'entries' => array_values($entries),
-        ];
-    }
-
     private function extractAuthorId(object $message): ?int
     {
         $raw = is_array($message->raw ?? null) ? $message->raw : [];
@@ -177,190 +101,6 @@ class TelegramMessagePresenter
         $fallback = (int) ($message->from_id ?? 0);
 
         return $fallback > 0 ? $fallback : null;
-    }
-
-    private function collectSenderIds(mixed $payload): array
-    {
-        $ids = [];
-
-        if (! is_array($payload)) {
-            return $ids;
-        }
-
-        foreach ($payload as $key => $value) {
-            if (in_array((string) $key, ['from_id', 'peer_id', 'sender_id', 'actor_id', 'user_id', 'channel_id', 'chat_id'], true)) {
-                $id = $this->extractPeerId($value);
-                if ($id !== null) {
-                    $ids[] = $id;
-                }
-            }
-
-            if (is_array($value)) {
-                $ids = array_merge($ids, $this->collectSenderIds($value));
-            }
-        }
-
-        return $ids;
-    }
-
-    private function extractPeerId(mixed $value): ?int
-    {
-        if (is_int($value)) {
-            return $value > 0 ? $value : null;
-        }
-
-        if (is_string($value) && ctype_digit($value)) {
-            $id = (int) $value;
-
-            return $id > 0 ? $id : null;
-        }
-
-        if (is_array($value)) {
-            foreach (['user_id', 'channel_id', 'chat_id'] as $key) {
-                if (isset($value[$key])) {
-                    $id = (int) $value[$key];
-
-                    return $id > 0 ? $id : null;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private function extractReactionSenderIdsByReaction(object $message): array
-    {
-        $raw = is_array($message->raw ?? null) ? $message->raw : [];
-        $reactions = is_array($raw['reactions'] ?? null) ? $raw['reactions'] : [];
-        $map = [];
-
-        foreach (['recent_reactions', 'top_reactors', 'recent_reactors'] as $key) {
-            if (! isset($reactions[$key])) {
-                continue;
-            }
-
-            $this->collectReactionEntries($reactions[$key], $map);
-        }
-
-        foreach ($map as $reactionKey => $ids) {
-            $map[$reactionKey] = array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
-        }
-
-        return $map;
-    }
-
-    private function collectReactionEntries(mixed $payload, array &$map): void
-    {
-        if (! is_array($payload)) {
-            return;
-        }
-
-        $identity = $this->describeReaction($payload);
-        if ($identity !== null) {
-            $map[$identity['key']] = array_merge(
-                $map[$identity['key']] ?? [],
-                $this->collectSenderIds($payload)
-            );
-        }
-
-        foreach ($payload as $value) {
-            if (is_array($value)) {
-                $this->collectReactionEntries($value, $map);
-            }
-        }
-    }
-
-    private function describeReaction(array $payload): ?array
-    {
-        $reaction = $payload['reaction'] ?? $payload;
-        if (! is_array($reaction) && ! is_string($reaction)) {
-            return null;
-        }
-
-        $reactionType = '';
-        $emoticon = '';
-        $documentId = null;
-        $isPaid = false;
-
-        if (is_array($reaction)) {
-            $reactionType = (string) ($reaction['_'] ?? $payload['reaction_type'] ?? '');
-            $emoticon = trim((string) ($reaction['emoticon'] ?? $payload['emoticon'] ?? $payload['display'] ?? ''));
-            $documentId = isset($reaction['document_id']) ? (int) $reaction['document_id'] : null;
-            $isPaid = ($reaction['_'] ?? null) === 'reactionPaid' || (bool) ($payload['is_paid'] ?? false);
-        } else {
-            $reactionType = (string) ($payload['reaction_type'] ?? '');
-            $emoticon = trim($reaction);
-            $documentId = isset($payload['document_id']) ? (int) $payload['document_id'] : null;
-            $isPaid = (bool) ($payload['is_paid'] ?? false);
-        }
-
-        $normalizedType = strtolower($reactionType);
-        $label = $emoticon;
-
-        if ($label === '' && ($isPaid || str_contains($normalizedType, 'paid'))) {
-            $label = TelegramReactionLabel::Paid->value;
-        } elseif ($label === '' && str_contains($normalizedType, 'custom')) {
-            $label = TelegramReactionLabel::Custom->value;
-        } elseif ($label === '') {
-            $label = TelegramReactionLabel::Reaction->value;
-        }
-
-        $key = match (true) {
-            $documentId !== null && $documentId > 0 => TelegramReactionIdentityKind::Document->key($documentId),
-            $emoticon !== '' => TelegramReactionIdentityKind::Emoji->key(md5($emoticon)),
-            $isPaid || str_contains($normalizedType, 'paid') => TelegramReactionIdentityKind::Paid->key(''),
-            $reactionType !== '' => TelegramReactionIdentityKind::Type->key($reactionType),
-            default => TelegramReactionIdentityKind::Label->key(md5($label)),
-        };
-
-        return [
-            'key' => $key,
-            'label' => $label,
-        ];
-    }
-
-    private function collectGiftEntries(mixed $payload, array &$entries): void
-    {
-        if (! is_array($payload)) {
-            return;
-        }
-
-        $type = isset($payload['_']) ? (string) $payload['_'] : null;
-        if ($type !== null) {
-            $normalizedType = strtolower($type);
-            if (str_contains($normalizedType, 'gift') || str_contains($normalizedType, 'star')) {
-                $key = strtolower($type);
-                $entries[$key] = [
-                    'key' => $key,
-                    'label' => $type,
-                    'senderIds' => array_values(array_unique(array_filter(array_merge(
-                        $entries[$key]['senderIds'] ?? [],
-                        $this->collectSenderIds($payload)
-                    ), static fn (int $id): bool => $id > 0))),
-                ];
-            }
-        }
-
-        foreach ($payload as $value) {
-            if (is_array($value)) {
-                $this->collectGiftEntries($value, $entries);
-            }
-        }
-    }
-
-    private function flattenSenderMap(array $map): array
-    {
-        $ids = [];
-
-        foreach ($map as $senderIds) {
-            if (! is_array($senderIds)) {
-                continue;
-            }
-
-            $ids = array_merge($ids, $senderIds);
-        }
-
-        return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
     }
 
     private function normalizeUtf8(mixed $value): mixed

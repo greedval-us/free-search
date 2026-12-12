@@ -16,9 +16,14 @@ class ParserRunGuard
      */
     public function hasDeferredResult(array $run): bool
     {
+        if (($run['result'] ?? null) !== null || ! is_array($run['data'] ?? null)) {
+            return false;
+        }
+        if (($run['resources']['deferredResult'] ?? false) === true) {
+            return ParserRun::isDownloadableStatus($run['status'] ?? null);
+        }
+
         return ($run['status'] ?? null) === ParserRunStatus::Failed->value
-            && ($run['result'] ?? null) === null
-            && is_array($run['data'] ?? null)
             && in_array($run['resources']['exhausted'] ?? null, [
                 'duration', 'step_attempts', 'checkpoint_bytes', 'records', 'source_requests',
             ], true);

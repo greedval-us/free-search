@@ -1,28 +1,38 @@
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, shallowRef } from 'vue';
 import { apiRequest, resolveClientErrorMessage } from '@/lib/api';
 import { getDocumentLocale } from '@/lib/locale';
 import { seoAudit, seoReport } from '@/routes/site-intel';
-import { DEFAULT_SEO_AUDIT_OPTIONS } from '../lib/seo-audit-options';
+import { useSeoAuditOptions } from '../lib/seo-audit-options';
 import type { SiteIntelSeoAuditResult } from '../types';
 
 type TranslateFn = (key: string) => string;
 
 export const useSeoAudit = (t: TranslateFn) => {
+    const { defaults, presets, platforms } = useSeoAuditOptions();
     const form = reactive({
         target: '',
-        ...DEFAULT_SEO_AUDIT_OPTIONS,
+        ...defaults,
     });
 
     const loading = ref(false);
     const error = ref<string | null>(null);
     const result = ref<SiteIntelSeoAuditResult | null>(null);
+    const reportQuery = shallowRef<{
+        target: string;
+        crawl_limit: string;
+        platform_type: string;
+    } | null>(null);
 
     const canAnalyze = computed(() => form.target.trim().length >= 3);
     const canUseReportActions = computed(
-        () => !loading.value && result.value !== null
+        () => !loading.value && reportQuery.value !== null
     );
 
     const analyze = async () => {
+        if (loading.value) {
+            return;
+        }
+
         if (!canAnalyze.value) {
             error.value = t('siteIntel.seoAudit.errors.targetRequired');
 
@@ -32,17 +42,20 @@ export const useSeoAudit = (t: TranslateFn) => {
         loading.value = true;
         error.value = null;
         result.value = null;
+        reportQuery.value = null;
+        // The snapshot key is the submitted request, even when the target redirects.
+        const query = {
+            target: form.target.trim(),
+            crawl_limit: String(form.crawlLimit),
+            platform_type: form.platformType,
+        };
 
         try {
             const apiResult = await apiRequest<SiteIntelSeoAuditResult>(
                 seoAudit.url(),
                 {
                     method: 'GET',
-                    query: {
-                        target: form.target.trim(),
-                        crawl_limit: String(form.crawlLimit),
-                        platform_type: form.platformType,
-                    },
+                    query,
                 }
             );
 
@@ -55,6 +68,7 @@ export const useSeoAudit = (t: TranslateFn) => {
             }
 
             result.value = apiResult.data;
+            reportQuery.value = query;
         } catch (exception) {
             error.value = resolveClientErrorMessage(
                 exception,
@@ -66,16 +80,14 @@ export const useSeoAudit = (t: TranslateFn) => {
     };
 
     const showReport = (download: boolean) => {
-        if (typeof window === 'undefined') {
+        if (typeof window === 'undefined' || !reportQuery.value) {
             return;
         }
 
         const url = seoReport.url({
             query: {
-                target: result.value?.target.finalUrl || form.target.trim(),
+                ...reportQuery.value,
                 locale: getDocumentLocale(),
-                crawl_limit: String(form.crawlLimit),
-                platform_type: form.platformType,
                 download: download ? '1' : undefined,
             },
         });
@@ -85,6 +97,8 @@ export const useSeoAudit = (t: TranslateFn) => {
 
     return {
         form,
+        presets,
+        platforms,
         loading,
         error,
         result,

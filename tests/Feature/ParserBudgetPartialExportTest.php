@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Modules\Bluesky\Parser\BlueskyParserRunStore;
 use App\Modules\Mastodon\Parser\MastodonParserRunStore;
 use App\Modules\ParserSupport\ParserRunConfig;
+use App\Modules\ParserSupport\ParserRunExecutionCoordinator;
+use App\Modules\Telegram\Parser\TelegramParserCollector;
 use App\Modules\Telegram\Parser\TelegramParserRunStore;
 use App\Modules\YouTube\Parser\YouTubeParserRunStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +21,55 @@ class ParserBudgetPartialExportTest extends TestCase
 {
     use CreatesPaidUser;
     use RefreshDatabase;
+
+    #[DataProvider('terminalStates')]
+    public function test_intermediate_steps_skip_export_building_and_large_terminal_results_can_still_download(string $status): void
+    {
+        Storage::fake('private');
+        Http::preventStrayRequests();
+        $this->freezeTime();
+        config()->set('osint.parser_runs.limits.max_checkpoint_bytes', 4096);
+        app()->forgetInstance(ParserRunConfig::class);
+        $user = $this->paidUser();
+        $store = app(TelegramParserRunStore::class);
+        $id = $store->create($user->id, ['chatUsername' => 'sample'])['runId'];
+        $coordinator = app(ParserRunExecutionCoordinator::class);
+        $message = ['id' => 1, 'message' => str_repeat('a', 2400)];
+        $state = $coordinator->advance($store, $user->id, $id,
+            static function (array $state) use ($message): array {
+                $state['data']['messages'][] = $message;
+                $state['stats']['processedMessages'] = 1;
+
+                return $state;
+            },
+            fn () => $this->fail('An intermediate page does not need a full export preview.'),
+        );
+        $this->assertSame('running', $state['status']);
+        $this->travel(3)->seconds();
+        $snapshot = app(TelegramParserCollector::class)->buildResultSnapshot(...);
+        $final = match ($status) {
+            'stopped' => $coordinator->stop($store, $user->id, $id, $snapshot),
+            'completed' => $coordinator->advance($store, $user->id, $id, static fn (array $run): array => [
+                ...$run, 'status' => 'completed', 'stage' => 'completed', 'result' => $snapshot($run),
+            ], $snapshot),
+        };
+
+        $this->assertSame($status, $final['status']);
+        $this->assertTrue($final['resources']['deferredResult']);
+        $this->assertNull($final['result']);
+        $this->assertLessThanOrEqual(4096, Storage::disk('private')->size("telegram-parser-runs/{$user->id}/{$id}.json"));
+        $response = $this->actingAs($user)->getJson(route('telegram.parser.download-json', ['runId' => $id]))->assertOk();
+        $download = json_decode($response->streamedContent(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([$message], $download['messages']);
+        $this->assertSame(['status' => $status, 'complete' => $status === 'completed'], $download['collection']);
+        $this->assertSame($final, $store->get($user->id, $id));
+        Http::assertNothingSent();
+    }
+
+    public static function terminalStates(): array
+    {
+        return [['stopped'], ['completed']];
+    }
 
     #[DataProvider('sourceDownloads')]
     public function test_exact_checkpoint_boundary_keeps_partial_downloads_available_without_rewriting_saved_data(

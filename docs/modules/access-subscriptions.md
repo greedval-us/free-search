@@ -14,7 +14,7 @@ HTML-отчёты читают только `ReportSnapshotStore`: ключ вк
 
 ## Subscriptions
 
-`User.currentPlan()` выбирает активную subscription по time window; без неё используется Free. Billing page показывает account summary и принимает one-time activation token. Token нормализуется, действует 30 дней по model behavior, одноразово связывается с user/subscription.
+`User.currentPlan()` выбирает активную subscription по time window; без неё используется Free. Billing page показывает account summary и принимает one-time activation token. Новый код по умолчанию можно активировать в течение 30 дней с момента создания. Дата окончания подписки вычисляется от момента активации по сохранённому полю `duration_days` (по умолчанию 30 дней). Для ручного назначения плана в админке также действует срок 30 дней. Уже назначенные даты окончания не пересчитываются.
 
 В этой версии платёжный checkout не реализован. `BILLING_CHECKOUT_ENABLED` сохраняется для совместимости конфигурации, но не включает покупку: Billing и placeholder возвращают `checkoutEnabled=false`. Ссылки оплаты/upgrade на placeholder удалены; интерфейс объясняет недоступность онлайн-оплаты и сохраняет активацию кодом. Ответ Billing сохраняет `access`, `plans` и остальные props. Полная платёжная интеграция, её авторизация, валюта и коммерческие правила — отдельная продуктовая задача.
 

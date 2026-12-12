@@ -8,9 +8,59 @@ vi.mock('@/lib/api', () => ({
     resolveClientErrorMessage: () => 'Request failed',
 }));
 
+const limits = {
+    periodDays: [1, 3, 7],
+    minPeriodDays: 1,
+    maxPeriodDays: 7,
+    defaultPeriodDays: 7,
+};
 describe('useTelegramAnalytics', () => {
     beforeEach(() => apiRequest.mockReset());
     afterEach(() => vi.unstubAllGlobals());
+
+    it('uses configured shortcuts and restores any permitted saved period', async () => {
+        const analytics = useTelegramAnalytics(
+            (key) => key,
+            {
+                periodDays: [2, 3, 5],
+                minPeriodDays: 2,
+                maxPeriodDays: 5,
+                defaultPeriodDays: 5,
+            },
+            () => 2
+        );
+        expect(analytics.form.periodDays).toBe(5);
+        expect(analytics.periods.value).toEqual([2, 3, 5]);
+        analytics.applyPreset(1);
+        expect(analytics.form.periodDays).toBe(2);
+        analytics.applyPreset(7);
+        expect(analytics.form.periodDays).toBe(5);
+        analytics.applyPreset(4);
+        expect(analytics.periods.value).toEqual([2, 3, 4, 5]);
+        expect(analytics.periodLabel.value).toBe('4 days');
+
+        const open = vi.fn();
+        vi.stubGlobal('window', { open });
+        apiRequest.mockResolvedValue({
+            ok: true,
+            data: {
+                range: {
+                    chatUsername: 'example',
+                    dateFrom: '2026-06-01',
+                    dateTo: '2026-06-04',
+                    periodDays: 4,
+                },
+                score: { priority: 'balanced' },
+            },
+        });
+        analytics.form.chatUsername = 'example';
+        await analytics.loadAnalytics();
+        expect(apiRequest.mock.calls[0][0]).toContain('periodDays=4');
+        analytics.applyPreset(2);
+        analytics.openReport();
+        expect(open.mock.calls[0][0]).toContain('periodDays=4');
+        expect(open.mock.calls[0][0]).not.toContain('dateFrom');
+    });
 
     it('uses the server comparison without a second collection request', async () => {
         const previous = { range: { chatUsername: 'example' } };
@@ -23,6 +73,7 @@ describe('useTelegramAnalytics', () => {
         });
         const analytics = useTelegramAnalytics(
             (key) => key,
+            limits,
             () => 7
         );
         analytics.form.chatUsername = '@example';
@@ -53,6 +104,7 @@ describe('useTelegramAnalytics', () => {
         });
         const analytics = useTelegramAnalytics(
             (key) => key,
+            limits,
             () => 7
         );
         analytics.form.chatUsername = '@public_channel';
@@ -81,6 +133,7 @@ describe('useTelegramAnalytics', () => {
         });
         const analytics = useTelegramAnalytics(
             (key) => key,
+            limits,
             () => 7
         );
         analytics.form.chatUsername = 'example';
@@ -95,7 +148,7 @@ describe('useTelegramAnalytics', () => {
 
     it('uses the configured inclusive range in the date inputs and request validation', async () => {
         const translate = vi.fn((key: string) => key);
-        const analytics = useTelegramAnalytics(translate, () => 2);
+        const analytics = useTelegramAnalytics(translate, limits, () => 2);
         analytics.form.chatUsername = 'example';
         analytics.form.dateFrom = '2026-03-28';
         analytics.form.dateTo = '2026-03-30';
@@ -120,6 +173,7 @@ describe('useTelegramAnalytics', () => {
     it('rejects nonexistent calendar dates and keeps years below 100 literal', async () => {
         const analytics = useTelegramAnalytics(
             (key) => key,
+            limits,
             () => 2
         );
         analytics.form.chatUsername = 'example';

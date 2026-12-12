@@ -1,5 +1,10 @@
-import { nextTick, reactive, ref } from 'vue';
+import { nextTick, reactive, ref, shallowRef } from 'vue';
 import TelegramSearchController from '@/actions/App/Http/Controllers/Telegram/TelegramSearchController';
+import {
+    isRepeatAutorunEnabled,
+    readRepeatQueryInt,
+    readRepeatQueryParam,
+} from '@/composables/useRepeatQuery';
 import { apiRequest, resolveClientErrorMessage } from '@/lib/api';
 import type {
     CommentsResponse,
@@ -35,8 +40,11 @@ export const useTelegramSearch = (
     const searchPanelCollapsed = ref(false);
     const commentsByPost = ref<Record<number, CommentState>>({});
     const messagesContainerRef = ref<HTMLElement | null>(null);
-    const senderPopoverOpenByKey = ref<Record<string, boolean>>({});
-    const mediaOpenByPost = ref<Record<number, boolean>>({});
+    const replayedPost = shallowRef<{
+        id: number;
+        chatUsername: string;
+        limit: number;
+    } | null>(null);
     let submittedFilters: typeof form | null = null;
 
     const clampLimit = () => {
@@ -55,13 +63,6 @@ export const useTelegramSearch = (
         const chatUsername = submittedFilters.chatUsername.replace(/^@+/, '');
 
         return TelegramSearchController.media([chatUsername, postId]).url;
-    };
-
-    const isMediaOpen = (postId: number) =>
-        Boolean(mediaOpenByPost.value[postId]);
-
-    const toggleMedia = (postId: number) => {
-        mediaOpenByPost.value[postId] = !isMediaOpen(postId);
     };
 
     const searchMessages = async (append = false) => {
@@ -103,8 +104,7 @@ export const useTelegramSearch = (
             loading.value = true;
             items.value = [];
             commentsByPost.value = {};
-            senderPopoverOpenByKey.value = {};
-            mediaOpenByPost.value = {};
+            replayedPost.value = null;
             nextOffsetId.value = null;
             hasMore.value = false;
             total.value = 0;
@@ -177,39 +177,6 @@ export const useTelegramSearch = (
         return commentsByPost.value[postId];
     };
 
-    const getSenderPopoverKey = (
-        postId: number,
-        kind: 'reaction' | 'gift',
-        itemKey: string
-    ) => `${postId}:${kind}:${itemKey}`;
-
-    const isSenderPopoverOpen = (
-        postId: number,
-        kind: 'reaction' | 'gift',
-        itemKey: string
-    ) =>
-        Boolean(
-            senderPopoverOpenByKey.value[
-                getSenderPopoverKey(postId, kind, itemKey)
-            ]
-        );
-
-    const toggleSenderPopover = (
-        postId: number,
-        kind: 'reaction' | 'gift',
-        itemKey: string
-    ) => {
-        const targetKey = getSenderPopoverKey(postId, kind, itemKey);
-
-        senderPopoverOpenByKey.value = isSenderPopoverOpen(
-            postId,
-            kind,
-            itemKey
-        )
-            ? {}
-            : { [targetKey]: true };
-    };
-
     const preservePostPosition = async (
         postId: number,
         action: () => Promise<void> | void
@@ -232,7 +199,9 @@ export const useTelegramSearch = (
     };
 
     const loadComments = async (postId: number, append = false) => {
-        const chatUsername = submittedFilters?.chatUsername;
+        const replay = replayedPost.value;
+        const chatUsername =
+            replay?.chatUsername ?? submittedFilters?.chatUsername;
 
         if (!chatUsername) {
             return;
@@ -240,7 +209,7 @@ export const useTelegramSearch = (
 
         const state = getCommentState(postId);
 
-        if (append && !state.hasMore) {
+        if (state.loading || (append && !state.hasMore)) {
             return;
         }
 
@@ -255,7 +224,7 @@ export const useTelegramSearch = (
                             chatUsername,
                             postId,
                             offsetId: append ? (state.nextOffsetId ?? 0) : 0,
-                            limit: limits.commentsDefault,
+                            limit: replay?.limit ?? limits.commentsDefault,
                         },
                     }).url,
                     { method: 'GET' }
@@ -330,15 +299,51 @@ export const useTelegramSearch = (
         }
     };
 
-    const commentsToggleLabel = (
-        postId: number,
-        repliesCount: number | null
-    ) => {
-        if (getCommentState(postId).open) {
-            return t('telegram.comments.toggleHide');
+    const restoreSearch = async (params: URLSearchParams) => {
+        const tab = readRepeatQueryParam(params, ['tab']);
+
+        if (tab && tab !== 'search') {
+            return;
         }
 
-        return `${t('telegram.comments.toggleShow')} (${repliesCount ?? 0})`;
+        const chatUsername = readRepeatQueryParam(params, ['chatUsername']);
+        form.chatUsername = chatUsername;
+        const autorun = isRepeatAutorunEnabled(params) && chatUsername !== '';
+        const limit = readRepeatQueryInt(params, 'limit');
+
+        if (params.has('postId')) {
+            const id = readRepeatQueryInt(params, 'postId');
+
+            if (!autorun || !id || !Number.isSafeInteger(id)) {
+                return;
+            }
+
+            // A saved thread may be many pages back in the channel history.
+            // The comments endpoint accepts the post ID directly.
+            replayedPost.value = {
+                id,
+                chatUsername,
+                limit: Math.min(
+                    limits.commentsMax,
+                    Math.max(1, limit ?? limits.commentsDefault)
+                ),
+            };
+            getCommentState(id).open = true;
+            await loadComments(id);
+
+            return;
+        }
+
+        form.q = readRepeatQueryParam(params, ['q']);
+        form.fromUsername = readRepeatQueryParam(params, ['fromUsername']);
+        form.dateFrom = readRepeatQueryParam(params, ['dateFrom']);
+        form.dateTo = readRepeatQueryParam(params, ['dateTo']);
+        form.limit = limit ?? limits.default;
+        clampLimit();
+
+        if (autorun) {
+            await searchMessages();
+        }
     };
 
     return {
@@ -356,14 +361,11 @@ export const useTelegramSearch = (
         messagesContainerRef,
         clampLimit,
         getMediaUrl,
-        isMediaOpen,
-        toggleMedia,
+        replayedPost,
+        restoreSearch,
         searchMessages,
         getCommentState,
-        isSenderPopoverOpen,
-        toggleSenderPopover,
         loadComments,
         toggleComments,
-        commentsToggleLabel,
     };
 };

@@ -76,9 +76,9 @@ final readonly class AnalyticsReportGenerator
 
     public function announce(int $reportId): void
     {
-        $report = TelegramAnalyticsReport::query()->where('status', TelegramAnalyticsReport::COMPLETED)
-            ->whereNull('completion_notified_at')->find($reportId);
-        if ($report === null) {
+        $pending = TelegramAnalyticsReport::query()->whereKey($reportId)
+            ->where('status', TelegramAnalyticsReport::COMPLETED)->whereNull('completion_notified_at')->exists();
+        if (! $pending) {
             return;
         }
         try {

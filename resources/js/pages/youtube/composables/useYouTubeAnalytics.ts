@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { useAnalyticsReport } from '@/composables/useAnalyticsReport';
 import type { Translate } from '@/composables/useI18n';
 import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
 import {
@@ -7,7 +8,6 @@ import {
     readRepeatQueryInt,
     readRepeatQueryParam,
 } from '@/composables/useRepeatQuery';
-import { apiRequest, resolveApiErrorMessage } from '@/lib/api';
 import { report, summary } from '@/routes/youtube/analytics';
 import type {
     YouTubeAnalyticsPayload,
@@ -65,18 +65,26 @@ export const useYouTubeAnalytics = (
         dateTo: '',
     });
 
-    const loading = ref(false);
-    const error = ref<string | null>(null);
-    const result = ref<YouTubeAnalyticsPayload | null>(null);
+    const {
+        load,
+        loading,
+        error,
+        result,
+        canUseReportActions,
+        openReport,
+        downloadReport,
+    } = useAnalyticsReport<YouTubeAnalyticsPayload>({
+        summaryUrl: summary.url(),
+        reportUrl: report.url,
+        locale,
+        failureMessage: () => t('youtube.common.requestFailed'),
+    });
     const panelCollapsed = ref(false);
 
     const canRun = computed(() =>
         form.value.mode === 'video'
             ? form.value.videoId.trim().length > 0
             : form.value.channelId.trim().length > 0
-    );
-    const canUseReportActions = computed(
-        () => result.value !== null && canRun.value
     );
 
     const customPeriodTooLong = computed(() => {
@@ -145,79 +153,23 @@ export const useYouTubeAnalytics = (
             return;
         }
 
-        loading.value = true;
-        error.value = null;
-
-        const response = await apiRequest<YouTubeAnalyticsPayload>(
-            summary.url(),
-            {
-                query: {
-                    mode: form.value.mode,
-                    videoId:
-                        form.value.mode === 'video' ? form.value.videoId : '',
-                    channelId:
-                        form.value.mode === 'channel'
-                            ? form.value.channelId
-                            : '',
-                    periodDays:
-                        form.value.mode === 'channel'
-                            ? form.value.periodDays
-                            : undefined,
-                    dateFrom:
-                        form.value.mode === 'channel'
-                            ? form.value.dateFrom
-                            : '',
-                    dateTo:
-                        form.value.mode === 'channel' ? form.value.dateTo : '',
-                },
-            }
-        );
-
-        loading.value = false;
-
-        if (!response.ok) {
-            error.value = resolveApiErrorMessage(
-                response.message,
-                t('youtube.common.requestFailed')
-            );
-
+        if (!canRun.value || loading.value) {
             return;
         }
 
-        result.value = response.data;
-    };
-
-    const reportUrl = (download = false) => {
-        const query: Record<string, string> = {
-            mode: form.value.mode,
-            locale: locale.value,
-        };
-
-        if (form.value.mode === 'video') {
-            query.videoId = form.value.videoId.trim();
-        } else {
-            query.channelId = form.value.channelId.trim();
-            query.periodDays = String(form.value.periodDays);
-
-            if (form.value.dateFrom && form.value.dateTo) {
-                query.dateFrom = form.value.dateFrom;
-                query.dateTo = form.value.dateTo;
-            }
-        }
-
-        if (download) {
-            query.download = '1';
-        }
-
-        return report.url({ query });
-    };
-
-    const openReport = () => {
-        window.open(reportUrl(), '_blank', 'noopener,noreferrer');
-    };
-
-    const downloadReport = () => {
-        window.open(reportUrl(true), '_blank', 'noopener,noreferrer');
+        const { mode, videoId, channelId, periodDays, dateFrom, dateTo } =
+            form.value;
+        await load(
+            mode === 'video'
+                ? { mode, videoId: videoId.trim() }
+                : {
+                      mode,
+                      channelId: channelId.trim(),
+                      periodDays,
+                      dateFrom: dateFrom || undefined,
+                      dateTo: dateTo || undefined,
+                  }
+        );
     };
 
     const { formatNumber: fmt, formatDate } = useLocaleFormatters(locale);

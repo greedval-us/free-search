@@ -2,6 +2,7 @@
 
 namespace App\Modules\NewsMediaIntel\Application\Reports\Jobs;
 
+use App\Modules\NewsMediaIntel\Application\Reports\ReportConfig;
 use App\Modules\NewsMediaIntel\Application\Reports\ReportGenerator;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -19,7 +20,7 @@ final class GenerateNewsMediaReport implements ShouldQueue
 
     public function __construct(public readonly int $reportId, public readonly string $token)
     {
-        $this->timeout = (int) config('news_media_reports.queue.timeout');
+        $this->timeout = ReportConfig::queueTimeout();
         $this->onConnection(config('news_media_reports.queue.connection'));
         $this->onQueue(config('news_media_reports.queue.name'));
     }

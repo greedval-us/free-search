@@ -124,11 +124,13 @@ final class SeoAuditRecommendationBuilder
         if (is_array($international['missingXDefault'] ?? null) && $international['missingXDefault'] !== []) {
             $items[] = ['priority' => SiteIntelRecommendationPriority::Low->value, 'key' => 'add_hreflang_x_default'];
         }
-        if ((int) ($crawlBudget['botHits'] ?? 0) === 0) {
-            $items[] = ['priority' => SiteIntelRecommendationPriority::Low->value, 'key' => 'verify_bot_access_in_logs'];
-        }
-        if ((int) ($crawlBudget['statusBuckets']['5xx'] ?? 0) > 0) {
-            $items[] = ['priority' => SiteIntelRecommendationPriority::Medium->value, 'key' => 'reduce_bot_5xx_errors'];
+        if (SeoAuditCrawlBudgetAnalyzer::hasData($crawlBudget)) {
+            if (($crawlBudget['botHits'] ?? null) === 0) {
+                $items[] = ['priority' => SiteIntelRecommendationPriority::Low->value, 'key' => 'verify_bot_access_in_logs'];
+            }
+            if ((int) ($crawlBudget['statusBuckets']['5xx'] ?? 0) > 0) {
+                $items[] = ['priority' => SiteIntelRecommendationPriority::Medium->value, 'key' => 'reduce_bot_5xx_errors'];
+            }
         }
 
         if (is_array($crawl['duplicates']['titles'] ?? null) && $crawl['duplicates']['titles'] !== []) {

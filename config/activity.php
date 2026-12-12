@@ -63,10 +63,7 @@ return [
             'params' => [
                 'tab' => 'search',
                 'chatUsername' => ['keys' => ['chatUsername']],
-                'q' => ['keys' => ['q']],
-                'fromUsername' => ['keys' => ['fromUsername']],
-                'dateFrom' => ['keys' => ['dateFrom']],
-                'dateTo' => ['keys' => ['dateTo']],
+                'postId' => ['int' => 'postId'],
                 'limit' => ['int' => 'limit'],
                 'autorun' => '1',
             ],

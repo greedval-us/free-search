@@ -16,6 +16,8 @@ Frontend: page, tabs, cards и composables в `resources/js/pages/bluesky`.
 
 Вкладка **Отчёты** добавляет расписания каждые 1/3/7 дней или месяц, сохранённую историю HTML/JSON и доставку в Telegram-бота. Используются существующий построитель аналитики и HTML-шаблон; фоновый сбор читает публичный AppView без credentials. [Настройка расписаний и очередей](social-analytics-reports.md).
 
+Просмотр и скачивание отчёта используют параметры последнего успешного запроса аналитики. Правки формы до повторного запуска на отчёт не влияют.
+
 ## Routes и access
 
 Основные groups: `/bluesky/search`, `/posts/{likes,reposts,thread}`, `/actors/{feed,followers,follows}`, `/analytics/*`, `/parser/*`. Page, Analytics и Parser защищены Feature Access; relation/search endpoints имеют throttle и работают внутри authenticated+verified group.
@@ -27,6 +29,8 @@ Frontend: page, tabs, cards и composables в `resources/js/pages/bluesky`.
 Вкладки поиска и аналитики получают размер страницы по умолчанию и верхнюю границу из Inertia-свойства `searchLimits`. Сервер рассчитывает их по `OSINT_BLUESKY_SEARCH_LIMIT_DEFAULT` и `OSINT_BLUESKY_SEARCH_LIMIT_MAX`.
 
 Начальные значения формы поиска задают `OSINT_BLUESKY_SEARCH_DEFAULT_TYPE` (`posts`, `actors` или `all`) и `OSINT_BLUESKY_SEARCH_DEFAULT_SORT` (`latest` или `top`). При неверном значении типа используется `posts`, при неверной сортировке — `latest`.
+
+Размеры страниц парсера задают `OSINT_BLUESKY_PARSER_FEED_PAGE_SIZE` (лента, 50), `OSINT_BLUESKY_PARSER_GRAPH_PAGE_SIZE` (связи, 100) и `OSINT_BLUESKY_PARSER_INTERACTION_PAGE_SIZE` (реакции, 100). Допустимый диапазон от 1 до 100. Глубина одного запроса ветки ответов задаётся через `OSINT_BLUESKY_PARSER_THREAD_DEPTH` от 1 до 6, по умолчанию 6.
 
 ## Beta limitations
 

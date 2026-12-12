@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTelegramSearch } from './useTelegramSearch';
 
-const limits = { default: 20, max: 100, commentsDefault: 9 };
+const limits = { default: 20, max: 100, commentsDefault: 9, commentsMax: 15 };
 
 const fetchRequest =
     vi.fn<(url: string, options: RequestInit) => Promise<Response>>();
@@ -35,6 +35,57 @@ describe('useTelegramSearch', () => {
     });
 
     afterEach(() => vi.unstubAllGlobals());
+
+    it('opens a saved thread by post ID without fetching the channel history', async () => {
+        fetchRequest.mockResolvedValueOnce(searchResponse(0, 20));
+        fetchRequest.mockResolvedValueOnce(searchResponse(20, null));
+        fetchRequest.mockResolvedValueOnce(searchResponse(0, null));
+        const search = useTelegramSearch((key) => key, limits);
+        await search.restoreSearch(
+            new URLSearchParams(
+                'tab=search&chatUsername=example&postId=42&limit=99&autorun=1'
+            )
+        );
+        expect(search.replayedPost.value?.id).toBe(42);
+        expect(search.getCommentState(42).open).toBe(true);
+        expect(search.form.limit).toBe(limits.default);
+        expect(fetchRequest).toHaveBeenCalledOnce();
+        expect(requestedUrl(0).pathname).toBe('/telegram/search/comments');
+        expect(Object.fromEntries(requestedUrl(0).searchParams)).toEqual({
+            chatUsername: 'example',
+            postId: '42',
+            limit: '15',
+            offsetId: '0',
+        });
+
+        search.form.chatUsername = 'another';
+        await search.loadComments(42, true);
+        expect(Object.fromEntries(requestedUrl(1).searchParams)).toEqual({
+            chatUsername: 'example',
+            postId: '42',
+            limit: '15',
+            offsetId: '20',
+        });
+        await search.searchMessages();
+        expect(search.replayedPost.value).toBeNull();
+        expect(requestedUrl(2).pathname).toBe('/telegram/search/messages');
+    });
+
+    it('does not turn malformed or non-autorun comment links into channel searches', async () => {
+        const search = useTelegramSearch((key) => key, limits);
+
+        for (const query of [
+            'postId=0&autorun=1',
+            'postId=abc&autorun=1',
+            'postId=42',
+        ]) {
+            await search.restoreSearch(
+                new URLSearchParams('chatUsername=example&' + query)
+            );
+        }
+
+        expect(fetchRequest).not.toHaveBeenCalled();
+    });
 
     it('uses the server default and accepts the full configured message range', async () => {
         const search = useTelegramSearch((key) => key, {

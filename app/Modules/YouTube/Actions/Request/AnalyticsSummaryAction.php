@@ -9,6 +9,7 @@ use App\Modules\YouTube\DTO\Request\YouTubeAnalyticsLookupDTO;
 use App\Modules\YouTube\DTO\Result\YouTubeAnalyticsResultDTO;
 use App\Modules\YouTube\Presenters\YouTubeChannelPresenter;
 use App\Modules\YouTube\Presenters\YouTubeVideoPresenter;
+use App\Modules\YouTube\Support\YouTubeApiConfig;
 use App\Modules\YouTube\Support\YouTubeChannelResolver;
 use App\Modules\YouTube\Support\YouTubeModuleConfig;
 use Carbon\CarbonInterface;
@@ -18,8 +19,6 @@ use Illuminate\Support\Carbon;
 class AnalyticsSummaryAction extends AbstractYouTubeAction
 {
     private const RELATED_VIDEOS_LIMIT = 10;
-
-    private const API_MAX_RESULTS = 50;
 
     public function __construct(
         YouTubeGatewayInterface $gateway,
@@ -53,7 +52,7 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
         $video = $this->videosById([$videoId])[$videoId] ?? null;
 
         if ($video === null) {
-            return $this->emptySummary('video');
+            return $this->summaryPayload('video', [], null, null);
         }
 
         $relatedVideos = $video['channelId'] !== ''
@@ -75,7 +74,7 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
         $range = $this->resolveDateRange($periodDays, $dateFrom, $dateTo);
         $videos = array_values($this->latestChannelVideos(
             $resolvedChannelId,
-            self::API_MAX_RESULTS,
+            YouTubeApiConfig::ANALYTICS_PAGE_SIZE,
             $range['from'],
             $range['to'],
         ));
@@ -101,27 +100,7 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
             ...($channelId !== null ? ['channelId' => $channelId] : []),
             'video' => $video,
             'channel' => $channel,
-            'totals' => $this->reportBuilder->totals($videos),
-            'distribution' => $this->reportBuilder->distribution($videos),
-            'leaders' => $this->reportBuilder->leaders($videos),
-            'insights' => $this->reportBuilder->insights($videos, $video),
-            'topTags' => $this->reportBuilder->topTags($videos),
-            'topVideos' => $this->reportBuilder->topBy($videos, 'views', self::API_MAX_RESULTS),
-        ]);
-    }
-
-    private function emptySummary(string $mode): YouTubeAnalyticsResultDTO
-    {
-        return new YouTubeAnalyticsResultDTO([
-            'mode' => $mode,
-            'video' => null,
-            'channel' => null,
-            'totals' => $this->reportBuilder->totals([]),
-            'distribution' => $this->reportBuilder->distribution([]),
-            'leaders' => $this->reportBuilder->leaders([]),
-            'insights' => [],
-            'topTags' => [],
-            'topVideos' => [],
+            ...$this->reportBuilder->summary($videos, $video),
         ]);
     }
 
@@ -174,7 +153,7 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
 
         $payload = $this->gateway->videos([
             'id' => implode(',', $videoIds),
-            'maxResults' => self::API_MAX_RESULTS,
+            'maxResults' => YouTubeApiConfig::ANALYTICS_PAGE_SIZE,
         ]);
 
         return collect($payload['items'] ?? [])
@@ -196,7 +175,7 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
 
         $payload = $this->gateway->channels([
             'id' => implode(',', $channelIds),
-            'maxResults' => self::API_MAX_RESULTS,
+            'maxResults' => YouTubeApiConfig::ANALYTICS_PAGE_SIZE,
         ]);
 
         return collect($payload['items'] ?? [])

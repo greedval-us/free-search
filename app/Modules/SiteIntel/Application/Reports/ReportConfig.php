@@ -18,10 +18,21 @@ final class ReportConfig
         return max(1, (int) config('site_intel_reports.'.$key));
     }
 
+    public static function queueTimeout(): int
+    {
+        // A zero timeout disables the worker timer. Never normalize it to a different value for validation.
+        $timeout = (int) config('site_intel_reports.queue.timeout');
+        if ($timeout < 1) {
+            throw new ReportException('queue_unavailable');
+        }
+
+        return $timeout;
+    }
+
     public function ensureQueue(): void
     {
         if (! $this->queues->supports((string) config('site_intel_reports.queue.connection'),
-            $this->integer('queue.timeout'), $this->integer('lease_seconds'))) {
+            self::queueTimeout(), $this->integer('lease_seconds'))) {
             throw new ReportException('queue_unavailable');
         }
     }

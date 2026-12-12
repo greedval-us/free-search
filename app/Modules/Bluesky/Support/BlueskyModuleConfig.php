@@ -15,10 +15,15 @@ final class BlueskyModuleConfig
      */
     public static function fromArray(array $config, string $timezone = self::DEFAULT_TIMEZONE): self
     {
+        $parser = is_array($config['parser'] ?? null) ? $config['parser'] : [];
         $type = $config['default_type'] ?? null;
         $sort = $config['default_sort'] ?? null;
 
         return new self(
+            feedPageSize: max(1, min(100, self::intValue($parser, 'feed_page_size', 50))),
+            graphPageSize: max(1, min(100, self::intValue($parser, 'graph_page_size', 100))),
+            interactionPageSize: max(1, min(100, self::intValue($parser, 'interaction_page_size', 100))),
+            threadDepth: max(1, min(6, self::intValue($parser, 'thread_depth', 6))),
             timezone: trim($timezone) !== '' ? $timezone : self::DEFAULT_TIMEZONE,
             searchLimitDefault: max(1, self::intValue($config, 'search_limit_default', 10)),
             searchLimitMax: max(1, self::intValue($config, 'search_limit_max', 25)),
@@ -33,6 +38,10 @@ final class BlueskyModuleConfig
         private readonly int $searchLimitMax,
         private readonly string $defaultType,
         private readonly string $defaultSort,
+        public readonly int $feedPageSize,
+        public readonly int $graphPageSize,
+        public readonly int $interactionPageSize,
+        public readonly int $threadDepth,
     ) {}
 
     public function timezone(): string

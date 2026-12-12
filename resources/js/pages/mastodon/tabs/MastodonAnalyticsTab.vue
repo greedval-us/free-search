@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import { Tags } from 'lucide-vue-next';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted } from 'vue';
 import AnalyticsActionEmptyState from '@/components/ui/analytics/AnalyticsActionEmptyState.vue';
 import AnalyticsChipSection from '@/components/ui/analytics/AnalyticsChipSection.vue';
 import AnalyticsControlPanel from '@/components/ui/analytics/AnalyticsControlPanel.vue';
@@ -15,13 +15,7 @@ import IntelResultPanel from '@/components/ui/IntelResultPanel.vue';
 import SectionCard from '@/components/ui/SectionCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
-import {
-    getRepeatQueryParams,
-    isRepeatAutorunEnabled,
-    readRepeatQueryInt,
-    readRepeatQueryParam,
-} from '@/composables/useRepeatQuery';
-import { apiRequest, resolveApiErrorMessage } from '@/lib/api';
+import { useSocialAnalytics } from '@/composables/useSocialAnalytics';
 import { report, summary } from '@/routes/mastodon/analytics';
 import MastodonAccountCard from '../components/MastodonAccountCard.vue';
 import MastodonStatusCard from '../components/MastodonStatusCard.vue';
@@ -32,31 +26,37 @@ import type {
     MastodonPageProps,
 } from '../types';
 
-type AnalyticsMode = 'account' | 'hashtag';
-
 const { t, locale } = useI18n();
 const { searchLimits } = usePage<MastodonPageProps>().props;
 
-const form = ref({
-    mode: 'account' as AnalyticsMode,
-    target: '',
-    limit: searchLimits.default,
-    pages: 3,
-    dateFrom: '',
-    dateTo: '',
-    resolve: true,
-});
-
-const loading = ref(false);
-const error = ref<string | null>(null);
-const result = ref<MastodonAnalyticsPayload | null>(null);
-const panelCollapsed = ref(false);
-
-const canRun = computed(() => form.value.target.trim().length > 0);
-const canUseReportActions = computed(
-    () => result.value !== null && canRun.value
+const {
+    form,
+    loading,
+    error,
+    result,
+    panelCollapsed,
+    canRun,
+    canUseReportActions,
+    isAccountMode,
+    clampLimit,
+    clampPages,
+    pagesMax,
+    runAnalytics,
+    openReport,
+    downloadReport,
+    initializeFromRepeatQuery,
+} = useSocialAnalytics<MastodonAnalyticsPayload>(
+    {
+        summaryUrl: summary.url(),
+        reportUrl: report.url,
+        locale,
+        failureMessage: () => t('mastodon.analytics.errors.requestFailed'),
+    },
+    searchLimits
 );
-const isAccountMode = computed(() => form.value.mode === 'account');
+
+onMounted(initializeFromRepeatQuery);
+
 const accountProfile = computed(() =>
     result.value?.meta.mode === 'account' && result.value.profile
         ? (result.value.profile as MastodonAccount)
@@ -69,148 +69,6 @@ const hashtagProfile = computed(() =>
 );
 
 const { formatNumber: fmt, formatDate } = useLocaleFormatters(locale);
-
-const clampNumber = (
-    value: number,
-    min: number,
-    max: number,
-    fallback: number
-) => {
-    if (!Number.isFinite(value)) {
-        return fallback;
-    }
-
-    return Math.min(max, Math.max(min, Math.trunc(value)));
-};
-
-const clampLimit = (value: number) =>
-    clampNumber(value, 1, searchLimits.max, searchLimits.default);
-
-const readRepeatBoolean = (value: string): boolean | null => {
-    if (value === '1' || value === 'true') {
-        return true;
-    }
-
-    if (value === '0' || value === 'false') {
-        return false;
-    }
-
-    return null;
-};
-
-const runAnalytics = async () => {
-    if (!canRun.value) {
-        return;
-    }
-
-    form.value.limit = clampLimit(form.value.limit);
-    loading.value = true;
-    error.value = null;
-
-    const response = await apiRequest<MastodonAnalyticsPayload>(summary.url(), {
-        query: {
-            mode: form.value.mode,
-            target: form.value.target,
-            limit: form.value.limit,
-            pages: form.value.pages,
-            dateFrom: form.value.dateFrom || undefined,
-            dateTo: form.value.dateTo || undefined,
-            resolve: form.value.resolve ? 'true' : 'false',
-            locale: locale.value,
-        },
-    });
-
-    loading.value = false;
-
-    if (!response.ok) {
-        error.value = resolveApiErrorMessage(
-            response.message,
-            t('mastodon.analytics.errors.requestFailed')
-        );
-
-        return;
-    }
-
-    result.value = response.data;
-};
-
-const reportUrl = (download: boolean) =>
-    report.url({
-        query: {
-            mode: form.value.mode,
-            target: form.value.target.trim(),
-            limit: form.value.limit,
-            pages: form.value.pages,
-            resolve: form.value.resolve,
-            locale: locale.value,
-            dateFrom: form.value.dateFrom || undefined,
-            dateTo: form.value.dateTo || undefined,
-            download: download ? 1 : undefined,
-        },
-    });
-
-const openReport = () => {
-    window.open(reportUrl(false), '_blank', 'noopener,noreferrer');
-};
-
-const downloadReport = () => {
-    window.open(reportUrl(true), '_blank', 'noopener,noreferrer');
-};
-
-onMounted(() => {
-    const params = getRepeatQueryParams();
-
-    if (!params) {
-        return;
-    }
-
-    const tab = readRepeatQueryParam(params, ['tab']);
-
-    if (tab !== 'analytics') {
-        return;
-    }
-
-    const mode = readRepeatQueryParam(params, ['mode']);
-    const target = readRepeatQueryParam(params, ['target']);
-    const limit = readRepeatQueryInt(params, 'limit');
-    const pages = readRepeatQueryInt(params, 'pages');
-    const dateFrom = readRepeatQueryParam(params, ['dateFrom']);
-    const dateTo = readRepeatQueryParam(params, ['dateTo']);
-    const resolve = readRepeatQueryParam(params, ['resolve']);
-    const resolveValue = readRepeatBoolean(resolve);
-
-    if (mode === 'account' || mode === 'hashtag') {
-        form.value.mode = mode;
-    }
-
-    if (target !== '') {
-        form.value.target = target;
-    }
-
-    if (limit !== null) {
-        form.value.limit = clampLimit(limit);
-    }
-
-    if (pages !== null) {
-        form.value.pages = clampNumber(pages, 1, 5, 3);
-    }
-
-    if (dateFrom !== '') {
-        form.value.dateFrom = dateFrom;
-    }
-
-    if (dateTo !== '') {
-        form.value.dateTo = dateTo;
-    }
-
-    if (resolveValue !== null) {
-        form.value.resolve = resolveValue;
-    }
-
-    if (isRepeatAutorunEnabled(params) && canRun.value) {
-        void runAnalytics();
-    }
-});
 
 const primaryMetrics = computed(() =>
     result.value
@@ -464,7 +322,7 @@ const hashtagProfileStats = computed(() =>
                         min="1"
                         :max="searchLimits.max"
                         class="intel-input"
-                        @change="form.limit = clampLimit(form.limit)"
+                        @change="clampLimit"
                     />
                 </label>
 
@@ -476,9 +334,9 @@ const hashtagProfileStats = computed(() =>
                         v-model.number="form.pages"
                         type="number"
                         min="1"
-                        max="5"
+                        :max="pagesMax"
                         class="intel-input"
-                        @change="form.pages = clampNumber(form.pages, 1, 5, 3)"
+                        @change="clampPages"
                     />
                 </label>
 

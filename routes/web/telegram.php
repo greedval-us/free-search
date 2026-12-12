@@ -15,6 +15,13 @@ Route::get('telegram', static fn (TelegramConfig $config) => Inertia::render('Te
         'default' => $config->searchMessagesLimitDefault(),
         'max' => $config->searchMessagesLimitMax(),
         'commentsDefault' => $config->searchCommentsLimitDefault(),
+        'commentsMax' => $config->searchCommentsLimitMax(),
+    ],
+    'analyticsLimits' => [
+        'periodDays' => $config->analyticsPeriodDays(),
+        'minPeriodDays' => $config->analyticsPeriodMinDays(),
+        'maxPeriodDays' => $config->analyticsPeriodMaxDays(),
+        'defaultPeriodDays' => $config->analyticsPeriodMaxDays(),
     ],
     'customRangeMaxDays' => [
         'parser' => $config->parserCustomRangeMaxDays(),

@@ -15,6 +15,7 @@ use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditRecommendationBu
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditScoreCalculator;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditSitemapUrlAuditor;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditTechnicalSignalsResolver;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use App\Modules\SiteIntel\DTO\Result\SeoAuditResultDTO;
 use Carbon\Carbon;
 
@@ -35,7 +36,7 @@ final class SeoAuditService implements SeoAuditServiceInterface
         private readonly SeoAuditRecommendationBuilder $recommendationBuilder,
     ) {}
 
-    public function audit(string $url, int $crawlLimit = 8, ?string $platformType = null): SeoAuditResultDTO
+    public function audit(string $url, int $crawlLimit = SeoAuditOptions::DEFAULT_CRAWL_LIMIT, ?string $platformType = null): SeoAuditResultDTO
     {
         $final = $this->httpFetcher->fetch($url);
         $html = (string) ($final['body'] ?? '');

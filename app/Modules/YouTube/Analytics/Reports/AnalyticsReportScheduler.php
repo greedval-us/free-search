@@ -5,12 +5,9 @@ namespace App\Modules\YouTube\Analytics\Reports;
 use App\Models\YouTubeAnalyticsReport;
 use App\Models\YouTubeAnalyticsSchedule;
 use App\Modules\YouTube\Analytics\Reports\Jobs\GenerateAnalyticsReport;
+use App\Support\Reports\Scheduling\AnalyticsReportDispatcher;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
-use Throwable;
 
 final readonly class AnalyticsReportScheduler
 {
@@ -18,6 +15,7 @@ final readonly class AnalyticsReportScheduler
         private AnalyticsReportConfig $config,
         private AnalyticsReportPeriod $period,
         private AnalyticsReportGenerator $generator,
+        private AnalyticsReportDispatcher $dispatcher,
     ) {}
 
     public function maintain(): int
@@ -70,46 +68,12 @@ final readonly class AnalyticsReportScheduler
     /** @param  list<int>|null  $reportIds  Null selects the next scheduled batch. */
     public function dispatch(?array $reportIds = null): int
     {
-        $this->config->ensureQueue();
-        $query = YouTubeAnalyticsReport::query()->whereIn('status', [YouTubeAnalyticsReport::PENDING, YouTubeAnalyticsReport::PROCESSING])
-            ->availableForDispatch()->orderBy('id');
-        if ($reportIds === null) {
-            $query->limit($this->config->integer('dispatch_batch'));
-        } else {
-            $query->whereKey($reportIds);
-        }
-        $count = 0;
-        foreach ($query->get() as $report) {
-            // Keep queued jobs valid across long backlogs. Only a crashed processing worker is fenced.
-            $token = $report->status === YouTubeAnalyticsReport::PENDING && $report->lease_token !== null
-                ? $report->lease_token : (string) Str::uuid();
-            $claimed = YouTubeAnalyticsReport::query()->whereKey($report->id)
-                ->where('status', $report->status)->where('lease_token', $report->lease_token)
-                ->availableForDispatch()
-                ->update(['status' => YouTubeAnalyticsReport::PENDING, 'lease_token' => $token,
-                    'lease_until' => now()->addSeconds($this->config->integer('lease_seconds'))]);
-            if (! $claimed) {
-                continue;
-            }
-            if ($report->attempt_count >= $this->config->integer('max_attempts')) {
-                $this->generator->fail($report->id, $token, 'attempts_exhausted');
-
-                continue;
-            }
-            try {
-                Bus::dispatch(new GenerateAnalyticsReport($report->id, $token));
-                $count++;
-            } catch (Throwable $exception) {
-                // A queue outage does not spend a generation attempt or lose the occurrence.
-                YouTubeAnalyticsReport::query()->whereKey($report->id)->where('lease_token', $token)
-                    ->where('status', YouTubeAnalyticsReport::PENDING)
-                    ->update(['lease_token' => $report->status === YouTubeAnalyticsReport::PENDING ? $report->lease_token : null,
-                        'lease_until' => null,
-                        'available_at' => now()->addSeconds($this->config->integer('retry_seconds'))]);
-                Log::warning('YouTube analytics report queue unavailable.', ['exception_class' => $exception::class]);
-            }
-        }
-
-        return $count;
+        return $this->dispatcher->dispatch(
+            YouTubeAnalyticsReport::class,
+            $this->config,
+            static fn (int $id, string $token) => new GenerateAnalyticsReport($id, $token),
+            $this->generator->fail(...),
+            $reportIds,
+        );
     }
 }

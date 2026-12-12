@@ -34,7 +34,7 @@ final readonly class AnalyticsReportGenerator
             }
             $timezone = $report->schedule->timezone;
             $result = $this->analytics->build($report->channel_input, $report->date_from->utc(),
-                $report->date_to->utc(), $timezone);
+                $report->date_to->utc()->endOfSecond(), $timezone);
             $completed = DB::transaction(function () use ($reportId, $token, $result): bool {
                 $report = YouTubeAnalyticsReport::query()->where('lease_token', $token)->lockForUpdate()->find($reportId);
                 if ($report === null || $report->status !== YouTubeAnalyticsReport::PROCESSING) {
@@ -71,9 +71,9 @@ final readonly class AnalyticsReportGenerator
 
     public function announce(int $reportId): void
     {
-        $report = YouTubeAnalyticsReport::query()->where('status', YouTubeAnalyticsReport::COMPLETED)
-            ->whereNull('completion_notified_at')->find($reportId);
-        if ($report === null) {
+        $pending = YouTubeAnalyticsReport::query()->whereKey($reportId)
+            ->where('status', YouTubeAnalyticsReport::COMPLETED)->whereNull('completion_notified_at')->exists();
+        if (! $pending) {
             return;
         }
         try {

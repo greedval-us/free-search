@@ -5,6 +5,7 @@ namespace App\Modules\SiteIntel\Application\Reports;
 use App\Models\SiteIntelScheduledReport;
 use App\Modules\SiteIntel\Application\Contracts\SeoAuditServiceInterface;
 use App\Modules\SiteIntel\Application\Contracts\SiteIntelAnalyticsServiceInterface;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use App\Modules\SiteIntel\Support\SiteIntelTargetGuard;
 
 final readonly class ReportSourceBuilder
@@ -27,7 +28,7 @@ final readonly class ReportSourceBuilder
         $data = match ($report->report_type) {
             'analytics' => $this->analytics->analyze($url, $target->host)->toArray(),
             'seo-audit' => $this->seo->audit($url, $report->crawl_limit,
-                $report->platform_type === 'auto' ? null : $report->platform_type)->toArray(),
+                SeoAuditOptions::forcedProfile($report->platform_type))->toArray(),
             default => throw new ReportException('invalid_type'),
         };
         $data['reportSchedule'] = [

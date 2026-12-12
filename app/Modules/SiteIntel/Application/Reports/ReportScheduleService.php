@@ -4,6 +4,7 @@ namespace App\Modules\SiteIntel\Application\Reports;
 
 use App\Models\SiteIntelReportSchedule;
 use App\Models\User;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use App\Services\Access\Contracts\FeatureAccessServiceInterface;
 use App\Support\Reports\Scheduling\ReportScheduleLifecycle;
 use App\Support\Reports\Scheduling\ReportScheduleRules;
@@ -25,13 +26,13 @@ final readonly class ReportScheduleService
         $this->config->ensureQueue();
         $targets = $this->targets($data['targets'] ?? []);
         $type = (string) ($data['report_type'] ?? '');
-        $crawlLimit = filter_var($data['crawl_limit'] ?? 8, FILTER_VALIDATE_INT);
-        $platformType = (string) ($data['platform_type'] ?? 'auto');
+        $crawlLimit = filter_var($data['crawl_limit'] ?? SeoAuditOptions::DEFAULT_CRAWL_LIMIT, FILTER_VALIDATE_INT);
+        $platformType = (string) ($data['platform_type'] ?? SeoAuditOptions::AUTO);
         if (! in_array($type, SiteIntelReportSchedule::TYPES, true)) {
             throw new ReportException('invalid_type');
         }
-        if ($crawlLimit === false || $crawlLimit < 3 || $crawlLimit > 20
-            || ! in_array($platformType, SiteIntelReportSchedule::PLATFORM_TYPES, true)) {
+        if ($crawlLimit === false || $crawlLimit < SeoAuditOptions::MIN_CRAWL_LIMIT || $crawlLimit > SeoAuditOptions::MAX_CRAWL_LIMIT
+            || ! in_array($platformType, SeoAuditOptions::PLATFORM_TYPES, true)) {
             throw new ReportException('invalid_options');
         }
         $interval = (string) ($data['interval'] ?? '');

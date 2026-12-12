@@ -387,9 +387,13 @@
         <p>{{ $isRu ? 'Языковые кластеры' : 'Language clusters' }}: {{ count($report['international']['clusters'] ?? []) }}</p>
     </div></section>
     <section class="card"><div class="body"><h2>{{ $tr['crawlBudget'] }}</h2>
+        @if (($report['crawlBudget']['source'] ?? null) === 'unavailable')
+            <p>{{ $isRu ? 'Нет данных журнала для этого сайта. На оценку это не влияет.' : 'No log data is available for this site. This does not affect the score.' }}</p>
+        @else
         <p>{{ $isRu ? 'Источник данных' : 'Data source' }}: {{ $report['crawlBudget']['source'] ?? '-' }}</p>
         <p>{{ $isRu ? 'Хитов ботов (7д)' : 'Bot hits (7d)' }}: {{ $report['crawlBudget']['botHits'] ?? 0 }}</p>
         <p>2xx/3xx/4xx/5xx: {{ $report['crawlBudget']['statusBuckets']['2xx'] ?? 0 }}/{{ $report['crawlBudget']['statusBuckets']['3xx'] ?? 0 }}/{{ $report['crawlBudget']['statusBuckets']['4xx'] ?? 0 }}/{{ $report['crawlBudget']['statusBuckets']['5xx'] ?? 0 }}</p>
+        @endif
     </div></section>
 
     <section class="card">

@@ -196,12 +196,15 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
         }
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    public function authoredItems(): array
+    public function authoredCount(): int
     {
-        return [...$this->postsIndex, ...$this->authoredRepliesIndex];
+        return $this->postsCount() + $this->authoredRepliesCount();
+    }
+
+    /** @return array<string, mixed> */
+    public function authoredItem(int $index): array
+    {
+        return $this->postsIndex[$index] ?? $this->authoredRepliesIndex[$index - $this->postsCount()] ?? [];
     }
 
     public function postsCount(): int

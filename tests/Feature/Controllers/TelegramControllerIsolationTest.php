@@ -15,6 +15,7 @@ use App\Modules\Telegram\DTO\Result\TelegramParserRunStatusDTO;
 use App\Modules\Telegram\Parser\Contracts\TelegramParserApplicationServiceInterface;
 use App\Modules\Telegram\Search\Contracts\TelegramSearchApplicationServiceInterface;
 use App\Modules\Telegram\Support\TelegramConfig;
+use App\Support\Activity\RequestLogRunUrlBuilder;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
@@ -33,6 +34,8 @@ class TelegramControllerIsolationTest extends TestCase
     {
         config()->set('osint.telegram.parser.custom_range_max_days', 4);
         config()->set('osint.telegram.analytics.custom_range_max_days', 2);
+        config()->set('osint.telegram.analytics.period_min_days', 3);
+        config()->set('osint.telegram.analytics.period_max_days', 5);
         config()->set('osint.telegram.search', [
             'messages_limit_default' => 120, 'messages_limit_max' => 83,
             'comments_limit_default' => 20, 'comments_limit_max' => 7,
@@ -44,14 +47,31 @@ class TelegramControllerIsolationTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->component('Telegram')
                 ->where('customRangeMaxDays.parser', 4)
                 ->where('customRangeMaxDays.analytics', 2)
+                ->where('analyticsLimits.periodDays', [3, 5])
+                ->where('analyticsLimits.minPeriodDays', 3)
+                ->where('analyticsLimits.maxPeriodDays', 5)
+                ->where('analyticsLimits.defaultPeriodDays', 5)
                 ->where('searchLimits.default', 83)
                 ->where('searchLimits.max', 83)
+                ->where('searchLimits.commentsMax', 7)
                 ->where('searchLimits.commentsDefault', 7));
 
         $this->getJson(route('telegram.search.messages', ['chatUsername' => 'example', 'limit' => 84]))
             ->assertUnprocessable()->assertJsonValidationErrors('limit');
         $this->getJson(route('telegram.search.comments', ['chatUsername' => 'example', 'postId' => 1, 'limit' => 8]))
             ->assertUnprocessable()->assertJsonValidationErrors('limit');
+    }
+
+    public function test_comment_replays_distinguish_posts_and_restart_at_the_first_page(): void
+    {
+        $builder = app(RequestLogRunUrlBuilder::class);
+        foreach ([42, 43] as $postId) {
+            $url = $builder->build('telegram/search/comments', 'GET', [
+                'chatUsername' => 'example', 'postId' => $postId, 'offsetId' => 55, 'limit' => 4,
+            ]);
+
+            $this->assertSame("/telegram?tab=search&chatUsername=example&postId={$postId}&limit=4&autorun=1", $url);
+        }
     }
 
     public function test_telegram_search_messages_controller_returns_dto_payload(): void

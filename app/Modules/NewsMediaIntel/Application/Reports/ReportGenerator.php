@@ -67,9 +67,9 @@ final readonly class ReportGenerator
 
     public function announce(int $reportId): void
     {
-        $report = NewsMediaScheduledReport::query()->where('status', NewsMediaScheduledReport::COMPLETED)
-            ->whereNull('completion_notified_at')->find($reportId);
-        if ($report === null) {
+        $pending = NewsMediaScheduledReport::query()->whereKey($reportId)
+            ->where('status', NewsMediaScheduledReport::COMPLETED)->whereNull('completion_notified_at')->exists();
+        if (! $pending) {
             return;
         }
         try {

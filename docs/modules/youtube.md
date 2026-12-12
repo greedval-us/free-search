@@ -12,6 +12,8 @@ Controllers вызывают `YouTubeSearchApplicationService`, `YouTubeAnalytic
 
 Frontend: `resources/js/pages/YouTube.vue`, tabs и composables в `pages/youtube`.
 
+Просмотр и скачивание отчёта используют параметры последнего успешного запроса аналитики. Правки формы до повторного запуска на отчёт не влияют.
+
 ## Routes и access
 
 - `/youtube/search/videos`, `/search/comments-preview`;

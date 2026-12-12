@@ -6,6 +6,12 @@ use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 
 final class TelegramConfig
 {
+    private const ANALYTICS_PERIOD_PRESETS = [1, 3, 7];
+
+    private readonly array $analyticsFraudPostRules;
+
+    private readonly array $analyticsFraudTriggerRules;
+
     /**
      * @param  array<string, mixed>  $analyticsFraudPostRules
      * @param  array<string, mixed>  $analyticsFraudTriggerRules
@@ -26,8 +32,8 @@ final class TelegramConfig
         private readonly int $analyticsAudienceMostActiveHoursLimit,
         private readonly int $analyticsAudienceHourMin,
         private readonly int $analyticsAudienceHourMax,
-        private readonly array $analyticsFraudPostRules,
-        private readonly array $analyticsFraudTriggerRules,
+        array $analyticsFraudPostRules,
+        array $analyticsFraudTriggerRules,
         private readonly int $analyticsFraudSuspiciousPostExcerptLength,
         private readonly int $analyticsFraudSuspiciousPostsLimit,
         private readonly int $analyticsFraudRiskMaxScore,
@@ -39,7 +45,10 @@ final class TelegramConfig
         private readonly int $searchCommentsLimitDefault,
         private readonly int $searchCommentsLimitMax,
         private readonly int $parserCustomRangeMaxDays,
-    ) {}
+    ) {
+        $this->analyticsFraudPostRules = TelegramFraudConfig::normalizeRules($analyticsFraudPostRules, TelegramFraudConfig::DEFAULTS['post_rules']);
+        $this->analyticsFraudTriggerRules = TelegramFraudConfig::normalizeRules($analyticsFraudTriggerRules, TelegramFraudConfig::DEFAULTS['triggers']);
+    }
 
     public function timezone(): string
     {
@@ -74,6 +83,22 @@ final class TelegramConfig
     public function analyticsPeriodMinDays(): int
     {
         return $this->analyticsPeriodMinDays;
+    }
+
+    /** @return list<int> */
+    public function analyticsPeriodDays(): array
+    {
+        $days = [$this->analyticsPeriodMinDays];
+        foreach (self::ANALYTICS_PERIOD_PRESETS as $preset) {
+            if ($preset > $this->analyticsPeriodMinDays && $preset < $this->analyticsPeriodMaxDays) {
+                $days[] = $preset;
+            }
+        }
+        if ($this->analyticsPeriodMaxDays > $this->analyticsPeriodMinDays) {
+            $days[] = $this->analyticsPeriodMaxDays;
+        }
+
+        return $days;
     }
 
     public function analyticsCustomRangeMaxDays(): int

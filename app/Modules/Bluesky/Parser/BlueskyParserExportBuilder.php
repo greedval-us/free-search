@@ -4,7 +4,6 @@ namespace App\Modules\Bluesky\Parser;
 
 use App\Modules\Bluesky\Parser\Contracts\BlueskyParserExportBuilderInterface;
 use App\Modules\Bluesky\Support\BlueskyModuleConfig;
-use App\Modules\Export\Excel\CollectionSummaryRows;
 use App\Modules\Export\Excel\SheetDefinition;
 use Carbon\Carbon;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -20,95 +19,35 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
      */
     public function buildSheets(array $payload): array
     {
+        $summary = new BlueskyParserSummarySheet;
+        $posts = $this->buildPostSheet(
+            (string) __('exports.bluesky.sheets.posts'),
+            is_array($payload['postsIndex'] ?? null) ? $payload['postsIndex'] : [],
+            $summary,
+        );
+        $authoredReplies = $this->buildPostSheet(
+            (string) __('exports.bluesky.sheets.authored_replies'),
+            is_array($payload['authoredRepliesIndex'] ?? null) ? $payload['authoredRepliesIndex'] : [],
+            $summary,
+        );
+        $receivedReplies = $this->buildReceivedRepliesSheet($payload, $summary);
+        $reactions = $this->buildReactionsSheet($payload, $summary);
+
         return [
-            $this->buildSummarySheet($payload),
-            $this->buildPostsSheet($payload),
-            $this->buildAuthoredRepliesSheet($payload),
-            $this->buildReceivedRepliesSheet($payload),
+            $summary->build($payload, $this->config->timezone()),
+            $posts,
+            $authoredReplies,
+            $receivedReplies,
             $this->buildActorsSheet($payload, 'followersIndex', (string) __('exports.bluesky.sheets.followers')),
             $this->buildActorsSheet($payload, 'followsIndex', (string) __('exports.bluesky.sheets.follows')),
-            $this->buildReactionsSheet($payload),
+            $reactions,
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function buildSummarySheet(array $payload): SheetDefinition
-    {
-        $resolvedActor = is_array($payload['resolvedActor'] ?? null) ? $payload['resolvedActor'] : [];
-        $posts = is_array($payload['postsIndex'] ?? null) ? $payload['postsIndex'] : [];
-        $authoredReplies = is_array($payload['authoredRepliesIndex'] ?? null) ? $payload['authoredRepliesIndex'] : [];
-        $receivedReplies = is_array($payload['receivedRepliesIndex'] ?? null) ? $payload['receivedRepliesIndex'] : [];
-        $reactions = is_array($payload['reactionsIndex'] ?? null) ? $payload['reactionsIndex'] : [];
-        $authoredItems = [...$posts, ...$authoredReplies];
-
-        return new SheetDefinition(
-            title: (string) __('exports.bluesky.sheets.summary'),
-            headings: $this->translations('exports.bluesky.summary.headings'),
-            rows: [
-                ...CollectionSummaryRows::fromPayload($payload),
-                [(string) __('exports.bluesky.summary.source'), 'Bluesky'],
-                [(string) __('exports.bluesky.summary.actor_query'), (string) ($payload['actor'] ?? '')],
-                [(string) __('exports.bluesky.summary.resolved_handle'), (string) ($resolvedActor['handle'] ?? '')],
-                [(string) __('exports.bluesky.summary.resolved_did'), (string) ($resolvedActor['did'] ?? '')],
-                [(string) __('exports.bluesky.summary.display_name'), (string) ($resolvedActor['displayName'] ?? '')],
-                [(string) __('exports.bluesky.summary.profile_url'), (string) ($resolvedActor['url'] ?? '')],
-                [(string) __('exports.bluesky.summary.profile_followers'), (int) ($resolvedActor['followersCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.profile_follows'), (int) ($resolvedActor['followsCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.profile_posts'), (int) ($resolvedActor['postsCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.posts'), (int) ($payload['postsCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.authored_replies'), (int) ($payload['authoredRepliesCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.received_replies'), (int) ($payload['receivedRepliesCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.followers'), (int) ($payload['followersCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.follows'), (int) ($payload['followsCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.reactions'), (int) ($payload['reactionsCount'] ?? 0)],
-                [(string) __('exports.bluesky.summary.posts_with_media'), $this->countBoolField($authoredItems, 'hasMedia')],
-                [(string) __('exports.bluesky.summary.posts_with_links'), $this->countBoolField($authoredItems, 'hasLinks')],
-                [(string) __('exports.bluesky.summary.unique_languages'), $this->countUniqueNestedValues($authoredItems, 'languages')],
-                [(string) __('exports.bluesky.summary.total_replies'), $this->sumIntField([...$authoredItems, ...$receivedReplies], 'replyCount')],
-                [(string) __('exports.bluesky.summary.total_reposts'), $this->sumIntField([...$authoredItems, ...$receivedReplies], 'repostCount')],
-                [(string) __('exports.bluesky.summary.total_likes'), $this->sumIntField([...$authoredItems, ...$receivedReplies], 'likeCount')],
-                [(string) __('exports.bluesky.summary.total_quotes'), $this->sumIntField([...$authoredItems, ...$receivedReplies], 'quoteCount')],
-                [(string) __('exports.bluesky.summary.like_reactions'), $this->countKind($reactions, 'like')],
-                [(string) __('exports.bluesky.summary.repost_reactions'), $this->countKind($reactions, 'repost')],
-                [(string) __('exports.bluesky.summary.unique_reactors'), $this->countUniqueActorDid($reactions)],
-                [(string) __('exports.bluesky.summary.generated_at'), Carbon::now($this->timezone())->toDateTimeString()],
-            ],
-            columnWidths: [
-                'A' => 24,
-                'B' => 42,
-            ],
-            hyperlinkColumns: ['B'],
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function buildPostsSheet(array $payload): SheetDefinition
-    {
-        return $this->buildPostSheet(
-            title: (string) __('exports.bluesky.sheets.posts'),
-            items: is_array($payload['postsIndex'] ?? null) ? $payload['postsIndex'] : [],
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function buildAuthoredRepliesSheet(array $payload): SheetDefinition
-    {
-        return $this->buildPostSheet(
-            title: (string) __('exports.bluesky.sheets.authored_replies'),
-            items: is_array($payload['authoredRepliesIndex'] ?? null) ? $payload['authoredRepliesIndex'] : [],
-        );
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $items
      */
-    private function buildPostSheet(string $title, array $items): SheetDefinition
+    private function buildPostSheet(string $title, array $items, BlueskyParserSummarySheet $summary): SheetDefinition
     {
         $rows = [];
 
@@ -117,6 +56,7 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
                 continue;
             }
 
+            $summary->addPost($item, authored: true);
             $author = is_array($item['author'] ?? null) ? $item['author'] : [];
             $rows[] = [
                 (string) ($item['uri'] ?? ''),
@@ -163,7 +103,7 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function buildReceivedRepliesSheet(array $payload): SheetDefinition
+    private function buildReceivedRepliesSheet(array $payload, BlueskyParserSummarySheet $summary): SheetDefinition
     {
         $items = is_array($payload['receivedRepliesIndex'] ?? null) ? $payload['receivedRepliesIndex'] : [];
         $rows = [];
@@ -173,6 +113,7 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
                 continue;
             }
 
+            $summary->addPost($item, authored: false);
             $author = is_array($item['author'] ?? null) ? $item['author'] : [];
             $rows[] = [
                 (string) ($item['rootPostUri'] ?? ''),
@@ -263,7 +204,7 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function buildReactionsSheet(array $payload): SheetDefinition
+    private function buildReactionsSheet(array $payload, BlueskyParserSummarySheet $summary): SheetDefinition
     {
         $items = is_array($payload['reactionsIndex'] ?? null) ? $payload['reactionsIndex'] : [];
         $rows = [];
@@ -274,11 +215,14 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
             }
 
             $actor = is_array($item['actor'] ?? null) ? $item['actor'] : [];
+            $kind = (string) ($item['kind'] ?? '');
+            $did = (string) ($actor['did'] ?? '');
+            $summary->addReaction($kind, $did);
             $rows[] = [
                 (string) ($item['postUri'] ?? ''),
                 (string) ($item['postCid'] ?? ''),
-                (string) ($item['kind'] ?? ''),
-                (string) ($actor['did'] ?? ''),
+                $kind,
+                $did,
                 (string) ($actor['handle'] ?? ''),
                 (string) ($actor['displayName'] ?? ''),
                 $this->excelDate($item['createdAt'] ?? null),
@@ -316,103 +260,11 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
 
         try {
             return ExcelDate::dateTimeToExcel(
-                Carbon::parse($value, $this->timezone())
+                Carbon::parse($value, $this->config->timezone())
             );
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    private function timezone(): string
-    {
-        return $this->config->timezone();
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function countBoolField(array $items, string $field): int
-    {
-        $count = 0;
-
-        foreach ($items as $item) {
-            if (! empty($item[$field])) {
-                $count++;
-            }
-        }
-
-        return $count;
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function sumIntField(array $items, string $field): int
-    {
-        $total = 0;
-
-        foreach ($items as $item) {
-            $total += (int) ($item[$field] ?? 0);
-        }
-
-        return $total;
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function countUniqueNestedValues(array $items, string $field): int
-    {
-        $values = [];
-
-        foreach ($items as $item) {
-            $nested = is_array($item[$field] ?? null) ? $item[$field] : [];
-
-            foreach ($nested as $value) {
-                $normalized = trim((string) $value);
-
-                if ($normalized !== '') {
-                    $values[$normalized] = true;
-                }
-            }
-        }
-
-        return count($values);
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $reactions
-     */
-    private function countKind(array $reactions, string $kind): int
-    {
-        $count = 0;
-
-        foreach ($reactions as $reaction) {
-            if ((string) ($reaction['kind'] ?? '') === $kind) {
-                $count++;
-            }
-        }
-
-        return $count;
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $reactions
-     */
-    private function countUniqueActorDid(array $reactions): int
-    {
-        $actors = [];
-
-        foreach ($reactions as $reaction) {
-            $actor = is_array($reaction['actor'] ?? null) ? $reaction['actor'] : [];
-            $did = trim((string) ($actor['did'] ?? ''));
-
-            if ($did !== '') {
-                $actors[$did] = true;
-            }
-        }
-
-        return count($actors);
     }
 
     /**

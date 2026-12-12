@@ -21,7 +21,7 @@ import TelegramAnalyticsTopPosts from './analytics/components/TelegramAnalyticsT
 
 const {
     t,
-    PERIODS,
+    periods,
     PRIORITIES,
     form,
     loading,
@@ -41,55 +41,12 @@ const {
     canLoadAnalytics,
     canUseReportActions,
     groupInfo,
-    timeline,
-    chartWidth,
-    chartHeight,
-    padding,
-    chartInnerWidth,
-    chartInnerHeight,
-    hoveredIndex,
-    visibleSeries,
-    trendSeries,
-    displayedTrendSeries,
-    points,
-    pointDots,
     statCards,
     funnelStages,
     audience,
     audienceCards,
     fraudSignals,
     opinionLeaders,
-    hasOpinionLeaders,
-    leaderChartWidth,
-    leaderChartHeight,
-    leaderChartPadding,
-    leaderChartInnerWidth,
-    leaderChartInnerHeight,
-    leaderHoveredIndex,
-    visibleLeaderSeries,
-    leaderX,
-    leaderDayAxis,
-    leaderSeries,
-    displayedLeaderSeries,
-    leaderHoverEntries,
-    leaderHoverCardWidth,
-    leaderHoverCardHeight,
-    leaderHoverCardX,
-    leaderHoverDayLabel,
-    leaderHoverX,
-    leaderPoints,
-    leaderDots,
-    toggleLeaderSeries,
-    xForIndex,
-    hoverZone,
-    hoveredBucket,
-    hoverEntries,
-    hoverCardWidth,
-    hoverCardHeight,
-    hoverCardX,
-    hoverCardY,
-    yTicks,
-    toggleSeries,
 } = useTelegramAnalyticsTab();
 
 onMounted(() => {
@@ -120,19 +77,12 @@ onMounted(() => {
         form.keyword = keyword;
     }
 
-    if (
-        scorePriority === 'balanced' ||
-        scorePriority === 'reach' ||
-        scorePriority === 'discussion' ||
-        scorePriority === 'virality'
-    ) {
-        form.scorePriority = scorePriority;
-    }
+    setPriority(scorePriority);
 
     if (dateFrom !== '' && dateTo !== '') {
         form.dateFrom = dateFrom;
         form.dateTo = dateTo;
-    } else if (periodDays === 1 || periodDays === 3 || periodDays === 7) {
+    } else if (periodDays !== null) {
         applyPreset(periodDays);
     }
 
@@ -150,7 +100,7 @@ onMounted(() => {
             v-model:keyword="form.keyword"
             v-model:date-from="form.dateFrom"
             v-model:date-to="form.dateTo"
-            :periods="PERIODS"
+            :periods="periods"
             :priorities="PRIORITIES"
             :period-days="form.periodDays"
             :score-priority="form.scorePriority"
@@ -251,29 +201,8 @@ onMounted(() => {
                 class="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]"
             >
                 <TelegramAnalyticsActivityChart
-                    v-model:hovered-index="hoveredIndex"
                     :total-messages="totalMessages"
-                    :timeline="timeline"
-                    :chart-width="chartWidth"
-                    :chart-height="chartHeight"
-                    :padding="padding"
-                    :chart-inner-width="chartInnerWidth"
-                    :chart-inner-height="chartInnerHeight"
-                    :hovered-bucket="hoveredBucket"
-                    :hover-entries="hoverEntries"
-                    :hover-card-width="hoverCardWidth"
-                    :hover-card-height="hoverCardHeight"
-                    :hover-card-x="hoverCardX"
-                    :hover-card-y="hoverCardY"
-                    :y-ticks="yTicks"
-                    :trend-series="trendSeries"
-                    :displayed-trend-series="displayedTrendSeries"
-                    :visible-series="visibleSeries"
-                    :points="points"
-                    :point-dots="pointDots"
-                    :hover-zone="hoverZone"
-                    :x-for-index="xForIndex"
-                    :toggle-series="toggleSeries"
+                    :timeline="payload.summary.timeline"
                 />
 
                 <TelegramAnalyticsDistributionPanel
@@ -283,28 +212,9 @@ onMounted(() => {
             </div>
 
             <TelegramAnalyticsOpinionLeadersChart
-                v-if="hasOpinionLeaders"
-                v-model:hovered-index="leaderHoveredIndex"
+                v-if="opinionLeaders.length > 1"
                 :leaders="opinionLeaders"
-                :chart-width="leaderChartWidth"
-                :chart-height="leaderChartHeight"
-                :chart-padding="leaderChartPadding"
-                :chart-inner-width="leaderChartInnerWidth"
-                :chart-inner-height="leaderChartInnerHeight"
-                :visible-series="visibleLeaderSeries"
-                :leader-x="leaderX"
-                :day-axis="leaderDayAxis"
-                :series="leaderSeries"
-                :displayed-series="displayedLeaderSeries"
-                :hover-entries="leaderHoverEntries"
-                :hover-card-width="leaderHoverCardWidth"
-                :hover-card-height="leaderHoverCardHeight"
-                :hover-card-x="leaderHoverCardX"
-                :hover-day-label="leaderHoverDayLabel"
-                :hover-x="leaderHoverX"
-                :points="leaderPoints"
-                :dots="leaderDots"
-                :toggle-series="toggleLeaderSeries"
+                :daily="payload.summary.opinionLeadersDaily ?? []"
             />
 
             <TelegramAnalyticsTopPosts :posts="payload.summary.topPosts" />

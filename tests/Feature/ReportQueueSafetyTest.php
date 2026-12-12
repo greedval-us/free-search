@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Exceptions\PublicException;
 use App\Modules\Bluesky\Analytics\Reports\AnalyticsReportConfig as BlueskyConfig;
 use App\Modules\Mastodon\Analytics\Reports\AnalyticsReportConfig as MastodonConfig;
+use App\Modules\NewsMediaIntel\Application\Reports\Jobs\GenerateNewsMediaReport;
 use App\Modules\NewsMediaIntel\Application\Reports\ReportConfig as NewsConfig;
+use App\Modules\SiteIntel\Application\Reports\Jobs\GenerateSiteIntelReport;
 use App\Modules\SiteIntel\Application\Reports\ReportConfig as SiteConfig;
 use App\Modules\Telegram\Analytics\Reports\AnalyticsReportConfig as TelegramConfig;
 use App\Modules\YouTube\Analytics\Reports\AnalyticsReportConfig as YouTubeConfig;
@@ -38,6 +40,37 @@ final class ReportQueueSafetyTest extends TestCase
             $this->fail('A reservation must outlive the worker timeout.');
         } catch (PublicException $exception) {
             $this->assertSame('queue_unavailable', $exception->errorCode());
+        }
+    }
+
+    public static function configurableTimeouts(): array
+    {
+        return [
+            'site' => [SiteConfig::class, GenerateSiteIntelReport::class, 'site_intel_reports'],
+            'news' => [NewsConfig::class, GenerateNewsMediaReport::class, 'news_media_reports'],
+        ];
+    }
+
+    #[DataProvider('configurableTimeouts')]
+    public function test_queue_and_job_require_the_same_positive_timeout(string $config, string $job, string $key): void
+    {
+        config([$key.'.queue.connection' => 'report-test', $key.'.lease_seconds' => 300,
+            'queue.connections.report-test' => ['driver' => 'database', 'retry_after' => 180]]);
+        $reports = app($config);
+        config([$key.'.queue.timeout' => 77]);
+        $reports->ensureQueue();
+        $this->assertSame(77, (new $job(1, 'token'))->timeout);
+
+        foreach ([0, -1, 'invalid'] as $timeout) {
+            config([$key.'.queue.timeout' => $timeout]);
+            foreach ([$reports->ensureQueue(...), fn () => new $job(1, 'token')] as $action) {
+                try {
+                    $action();
+                    $this->fail('A non-positive timeout must never disable the worker timer.');
+                } catch (PublicException $exception) {
+                    $this->assertSame('queue_unavailable', $exception->errorCode());
+                }
+            }
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Modules\SiteIntel\Application\Reports\Jobs;
 
+use App\Modules\SiteIntel\Application\Reports\ReportConfig;
 use App\Modules\SiteIntel\Application\Reports\ReportGenerator;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -19,7 +20,7 @@ final class GenerateSiteIntelReport implements ShouldQueue
 
     public function __construct(public readonly int $reportId, public readonly string $token)
     {
-        $this->timeout = (int) config('site_intel_reports.queue.timeout');
+        $this->timeout = ReportConfig::queueTimeout();
         $this->onConnection(config('site_intel_reports.queue.connection'));
         $this->onQueue(config('site_intel_reports.queue.name'));
     }

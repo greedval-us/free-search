@@ -106,7 +106,7 @@ class SiteIntelScoringTest extends TestCase
                 'htmlValidation' => ['issueCount' => 0],
             ],
             international: ['missingReciprocal' => [], 'missingXDefault' => []],
-            crawlBudget: ['botHits' => 1, 'statusBuckets' => ['5xx' => 1]],
+            crawlBudget: ['source' => 'access_log', 'botHits' => 1, 'statusBuckets' => ['5xx' => 1]],
             profile: ['key' => 'media-platform'],
             crawl: [
                 'duplicates' => ['titles' => []],

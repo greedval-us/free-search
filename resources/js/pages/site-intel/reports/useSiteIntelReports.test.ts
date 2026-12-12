@@ -11,6 +11,18 @@ const hooks = vi.hoisted(() => ({
     request: vi.fn(),
 }));
 const browserPage = { hidden: false };
+vi.mock('@inertiajs/vue3', () => ({
+    usePage: () => ({
+        props: {
+            seoAuditOptions: {
+                defaults: { crawlLimit: 9, platformType: 'auto' },
+                crawlLimit: { min: 4, max: 16 },
+                presets: [6, 9, 16],
+                platforms: ['auto', 'storefront'],
+            },
+        },
+    }),
+}));
 vi.mock('vue', async (original) => ({
     ...(await original<typeof Vue>()),
     onMounted: (callback: () => void) => hooks.mounted.push(callback),
@@ -150,7 +162,16 @@ describe('scheduled site reports', () => {
         state.form.value.targets = 'example.com';
         state.form.value.reportType = 'seo-audit';
 
-        for (const limit of [2, 21, 3.5, Number.NaN]) {
+        for (const limit of [4, 16]) {
+            state.form.value.crawlLimit = limit;
+            expect(state.canCreate.value).toBe(true);
+        }
+
+        state.form.value.platformType = 'generic';
+        expect(state.canCreate.value).toBe(false);
+        state.form.value.platformType = 'auto';
+
+        for (const limit of [3, 17, 5.5, Number.NaN]) {
             state.form.value.crawlLimit = limit;
             expect(state.canCreate.value).toBe(false);
         }
@@ -178,7 +199,7 @@ describe('scheduled site reports', () => {
             expect.objectContaining({
                 body: expect.objectContaining({
                     reportType: 'analytics',
-                    crawlLimit: 8,
+                    crawlLimit: 9,
                     platformType: 'auto',
                 }),
             })

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Dashboard;
 
+use App\Models\RequestLog;
 use App\Models\User;
 use App\Models\UserSavedQuery;
 use App\Services\Dashboard\Contracts\SavedQueryServiceInterface;
+use App\Support\Activity\RequestQueryPreviewResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
 use Tests\TestCase;
@@ -12,6 +14,27 @@ use Tests\TestCase;
 class SavedQueryControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_saved_comments_keep_one_entry_per_post_in_the_same_channel(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        foreach ([123, 456, 123] as $postId) {
+            $payload = ['chatUsername' => 'sample', 'postId' => $postId, 'limit' => 20];
+            $log = RequestLog::query()->create([
+                'user_id' => $user->id, 'method' => 'GET', 'path' => 'telegram/search/comments',
+                'module_key' => 'telegram', 'request_data' => $payload,
+                'query_preview' => app(RequestQueryPreviewResolver::class)->resolve($payload),
+            ]);
+            $this->post(route('dashboard.saved-queries.store'), ['request_log_id' => $log->id])->assertRedirect();
+        }
+
+        $this->assertSame([
+            '@sample · #123' => '/telegram?tab=search&chatUsername=sample&postId=123&limit=20&autorun=1',
+            '@sample · #456' => '/telegram?tab=search&chatUsername=sample&postId=456&limit=20&autorun=1',
+        ], UserSavedQuery::query()->orderBy('id')->pluck('run_url', 'query_preview')->all());
+        $this->assertDatabaseCount('user_saved_queries', 2);
+    }
 
     public function test_store_calls_saved_query_service_and_redirects_back(): void
     {

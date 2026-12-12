@@ -10,6 +10,26 @@ use Tests\TestCase;
 
 class BlueskyParserCollectorTest extends TestCase
 {
+    public function test_configured_page_sizes_and_depth_are_used_for_posts_and_authored_replies(): void
+    {
+        config()->set('osint.bluesky.parser', [
+            'feed_page_size' => 13, 'graph_page_size' => 200, 'interaction_page_size' => 23, 'thread_depth' => 2,
+        ]);
+        $gateway = $this->createMock(BlueskyGatewayInterface::class);
+        $gateway->expects($this->once())->method('getAuthorFeed')->with('did:plc:writer', 13, null, 'posts_with_replies')->willReturn(['feed' => []]);
+        $gateway->expects($this->once())->method('getFollowers')->with('did:plc:writer', 100, null)->willReturn(['followers' => []]);
+        $gateway->expects($this->once())->method('getLikes')->with($this->uri(1), 'reply', 23, null)->willReturn(['likes' => []]);
+        $gateway->expects($this->once())->method('getPostThread')->with($this->uri(1), 2, 0)->willReturn(['thread' => $this->node($this->uri(1))]);
+        $collector = $this->collector($gateway);
+        $collector->advance($collector->advance($this->initialRun('feed')));
+        $run = $this->initialRun('interactions');
+        $run['data']['authoredRepliesIndex'] = [['uri' => $this->uri(1), 'cid' => 'reply']];
+        $run['cursor']['interactionPostIndex'] = 1;
+        $run = $collector->advance($run);
+        $run['cursor']['interactionKind'] = 'replies';
+        $this->assertSame('finishing', $collector->advance($run)['stage']);
+    }
+
     public static function paginatedStages(): array
     {
         return [

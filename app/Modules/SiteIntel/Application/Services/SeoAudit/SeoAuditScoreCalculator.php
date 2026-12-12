@@ -169,11 +169,13 @@ final class SeoAuditScoreCalculator
         if ((int) count($international['missingXDefault'] ?? []) > 0) {
             $applySignal('hreflang_missing_x_default');
         }
-        if ((int) ($crawlBudget['botHits'] ?? 0) === 0) {
-            $applySignal('crawl_budget_no_bot_hits', $weights['crawl_budget_hits']);
-        }
-        if ((int) ($crawlBudget['statusBuckets']['5xx'] ?? 0) > 0) {
-            $applySignal('crawl_budget_bot_5xx', $weights['crawl_budget_5xx']);
+        if (SeoAuditCrawlBudgetAnalyzer::hasData($crawlBudget)) {
+            if (($crawlBudget['botHits'] ?? null) === 0) {
+                $applySignal('crawl_budget_no_bot_hits', $weights['crawl_budget_hits']);
+            }
+            if ((int) ($crawlBudget['statusBuckets']['5xx'] ?? 0) > 0) {
+                $applySignal('crawl_budget_bot_5xx', $weights['crawl_budget_5xx']);
+            }
         }
 
         $duplicateTitles = is_array($crawl['duplicates']['titles'] ?? null) ? $crawl['duplicates']['titles'] : [];

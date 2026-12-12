@@ -10,6 +10,8 @@ Mastodon module выполняет resource Search, status context, account stat
 
 Search/Analytics/Parser Application Services используют Actions, Presenters и `MastodonGatewayInterface`; `MastodonApiClient` обращается к configured instance. Parser разрешает account, собирает statuses и comments/context, затем формирует snapshot. Frontend находится в `resources/js/pages/mastodon`.
 
+Просмотр и скачивание отчёта используют параметры последнего успешного запроса аналитики. Правки формы до повторного запуска на отчёт не влияют.
+
 ## Routes и access
 
 `/mastodon/search`, `/statuses/{id}/context`, `/accounts/{id}/statuses|followers`, `/tags/{name}/statuses`, `/analytics/*`, `/parser/*`. Page, Analytics и Parser используют Feature Access; lookup routes throttled.

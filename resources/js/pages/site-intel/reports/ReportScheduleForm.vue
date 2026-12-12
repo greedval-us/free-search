@@ -7,10 +7,7 @@ import {
 } from '@/features/scheduled-reports/constants';
 import ReportTimezoneField from '@/features/scheduled-reports/ReportTimezoneField.vue';
 import { settings } from '@/routes/telegram-bot';
-import {
-    SCHEDULED_CRAWL_LIMIT,
-    SEO_AUDIT_PLATFORMS,
-} from '../lib/seo-audit-options';
+import { useSeoAuditOptions } from '../lib/seo-audit-options';
 import type { ReportScheduleForm, SiteReportType } from './types';
 
 defineProps<{
@@ -26,6 +23,7 @@ defineProps<{
 defineEmits<{ create: [] }>();
 const form = defineModel<ReportScheduleForm>({ required: true });
 const { t } = useI18n();
+const { crawlLimit, platforms } = useSeoAuditOptions();
 </script>
 
 <template>
@@ -82,8 +80,8 @@ const { t } = useI18n();
                     id="site-intel-report-crawl-limit"
                     v-model.number="form.crawlLimit"
                     type="number"
-                    :min="SCHEDULED_CRAWL_LIMIT.min"
-                    :max="SCHEDULED_CRAWL_LIMIT.max"
+                    :min="crawlLimit.min"
+                    :max="crawlLimit.max"
                     step="1"
                     class="intel-input"
                     required
@@ -101,7 +99,7 @@ const { t } = useI18n();
                     class="intel-select"
                 >
                     <option
-                        v-for="platform in SEO_AUDIT_PLATFORMS"
+                        v-for="platform in platforms"
                         :key="platform.value"
                         :value="platform.value"
                     >

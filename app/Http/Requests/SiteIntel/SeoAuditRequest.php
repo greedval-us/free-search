@@ -3,7 +3,9 @@
 namespace App\Http\Requests\SiteIntel;
 
 use App\Http\Requests\LocalizedFormRequest;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use App\Modules\SiteIntel\Support\DomainNormalizer;
+use Illuminate\Validation\Rule;
 
 class SeoAuditRequest extends LocalizedFormRequest
 {
@@ -16,8 +18,8 @@ class SeoAuditRequest extends LocalizedFormRequest
     {
         return [
             'target' => ['required', 'string', 'max:512'],
-            'crawl_limit' => ['nullable', 'integer', 'min:3', 'max:20'],
-            'platform_type' => ['nullable', 'string', 'in:auto,generic,media-platform,content-site,storefront'],
+            'crawl_limit' => ['nullable', 'integer', 'min:'.SeoAuditOptions::MIN_CRAWL_LIMIT, 'max:'.SeoAuditOptions::MAX_CRAWL_LIMIT],
+            'platform_type' => ['nullable', 'string', Rule::in(SeoAuditOptions::PLATFORM_TYPES)],
             'locale' => $this->localeRule(),
         ];
     }
@@ -34,7 +36,7 @@ class SeoAuditRequest extends LocalizedFormRequest
 
     public function crawlLimit(): int
     {
-        return (int) ($this->validated('crawl_limit') ?? 8);
+        return (int) ($this->validated('crawl_limit') ?? SeoAuditOptions::DEFAULT_CRAWL_LIMIT);
     }
 
     public function locale(): string
@@ -44,12 +46,6 @@ class SeoAuditRequest extends LocalizedFormRequest
 
     public function platformType(): ?string
     {
-        $value = (string) ($this->validated('platform_type') ?? 'auto');
-
-        if ($value === '' || $value === 'auto') {
-            return null;
-        }
-
-        return $value;
+        return SeoAuditOptions::forcedProfile($this->validated('platform_type'));
     }
 }
