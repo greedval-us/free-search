@@ -8,6 +8,7 @@ use App\Models\UserSavedQuery;
 use App\Services\Dashboard\Contracts\SavedQueryServiceInterface;
 use App\Support\Activity\RequestLogRunUrlBuilder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 
 class SavedQueryService implements SavedQueryServiceInterface
 {
@@ -21,9 +22,8 @@ class SavedQueryService implements SavedQueryServiceInterface
     public function saveFromRequestLog(User $user, int $requestLogId): void
     {
         $log = RequestLog::query()
-            ->where('id', $requestLogId)
-            ->where('user_id', $user->id)
-            ->firstOrFail();
+            ->whereBelongsTo($user)
+            ->findOrFail($requestLogId, ['module_key', 'query_preview', 'request_data', 'path', 'method']);
 
         if (! is_string($log->module_key) || ! is_string($log->query_preview) || trim($log->query_preview) === '') {
             return;
@@ -36,41 +36,21 @@ class SavedQueryService implements SavedQueryServiceInterface
             payload: $payload,
         );
 
-        $existing = UserSavedQuery::query()
-            ->where('user_id', $user->id)
-            ->where('module_key', $log->module_key)
-            ->where('path', $log->path)
-            ->where(function ($query) use ($runUrl, $log): void {
-                if (is_string($runUrl) && $runUrl !== '') {
-                    $query->where('run_url', $runUrl);
-
-                    return;
-                }
-
-                $query->where('query_preview', $log->query_preview);
-            })
-            ->first();
-
-        if ($existing instanceof UserSavedQuery) {
-            $existing->update([
-                'last_used_at' => now(),
-                'payload' => $payload,
+        DB::transaction(function () use ($user, $log, $runUrl, $payload): void {
+            // Lock the owner first, including when no saved query exists yet.
+            $owner = User::query()->lockForUpdate()->findOrFail($user->id, ['id']);
+            $owner->savedQueries()->latest('id')->updateOrCreate([
+                'module_key' => $log->module_key,
+                'path' => $log->path,
                 'run_url' => $runUrl,
+                ...($runUrl === null ? ['query_preview' => $log->query_preview] : []),
+            ], [
+                'query_preview' => $log->query_preview,
+                'method' => strtoupper((string) $log->method),
+                'payload' => $payload,
+                'last_used_at' => now(),
             ]);
-
-            return;
-        }
-
-        UserSavedQuery::query()->create([
-            'user_id' => $user->id,
-            'module_key' => $log->module_key,
-            'query_preview' => $log->query_preview,
-            'method' => strtoupper((string) $log->method),
-            'path' => $log->path,
-            'run_url' => $runUrl,
-            'payload' => $payload,
-            'last_used_at' => now(),
-        ]);
+        });
     }
 
     public function deleteForUser(User $user, UserSavedQuery $savedQuery): void
@@ -88,8 +68,9 @@ class SavedQueryService implements SavedQueryServiceInterface
     public function listForUser(User $user, int $limit = 40): array
     {
         return UserSavedQuery::query()
-            ->where('user_id', $user->id)
+            ->whereBelongsTo($user)
             ->latest('created_at')
+            ->latest('id')
             ->limit($limit)
             ->get()
             ->map(function (UserSavedQuery $query): array {
@@ -105,8 +86,8 @@ class SavedQueryService implements SavedQueryServiceInterface
                     'module_key' => $query->module_key,
                     'query_preview' => $query->query_preview,
                     'run_url' => $resolvedRunUrl ?? $query->run_url,
-                    'last_used_at' => optional($query->last_used_at)?->toIso8601String(),
-                    'created_at' => optional($query->created_at)?->toIso8601String(),
+                    'last_used_at' => $query->last_used_at?->toIso8601String(),
+                    'created_at' => $query->created_at?->toIso8601String(),
                 ];
             })
             ->values()

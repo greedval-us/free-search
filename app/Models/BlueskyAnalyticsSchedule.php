@@ -4,9 +4,15 @@ namespace App\Models;
 
 class BlueskyAnalyticsSchedule extends SocialAnalyticsSchedule
 {
-    public const TARGETS = 'accounts';
-
-    public const REPORT = BlueskyAnalyticsReport::class;
-
     protected $table = 'bluesky_analytics_schedules';
+
+    public static function targetsColumn(): string
+    {
+        return 'accounts';
+    }
+
+    public static function reportModel(): string
+    {
+        return BlueskyAnalyticsReport::class;
+    }
 }

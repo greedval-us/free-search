@@ -57,6 +57,29 @@ class BlueskyControllerIsolationTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('limit');
     }
 
+    public function test_actor_endpoints_enforce_the_configured_default_and_maximum(): void
+    {
+        config()->set('osint.bluesky', ['search_limit_default' => 9, 'search_limit_max' => 4]);
+        app()->forgetInstance(BlueskyModuleConfig::class);
+        $this->actingAs(User::factory()->create());
+        $actor = 'example.bsky.social';
+        $gateway = $this->mock(BlueskyGatewayInterface::class);
+        $gateway->shouldReceive('getAuthorFeed')->once()->with($actor, 4, null, null)->andReturn(['feed' => []]);
+        $gateway->shouldReceive('getFollowers')->once()->with($actor, 4, null)->andReturn(['followers' => []]);
+        $gateway->shouldReceive('getFollows')->once()->with($actor, 4, null)->andReturn(['follows' => []]);
+
+        foreach (['feed', 'followers', 'follows'] as $action) {
+            $this->getJson(route('bluesky.actors.'.$action, ['actor' => $actor]))
+                ->assertOk()->assertJsonPath('data.pagination.limit', 4);
+            $this->getJson(route('bluesky.actors.'.$action, ['actor' => $actor, 'limit' => 5]))
+                ->assertUnprocessable()->assertJsonValidationErrors('limit');
+        }
+
+        $config = BlueskyModuleConfig::fromArray(['search_limit_default' => 200, 'search_limit_max' => 300]);
+        $this->assertSame(100, $config->searchLimitMax());
+        $this->assertSame(100, $config->searchLimitDefault());
+    }
+
     public function test_invalid_bluesky_search_defaults_fall_back_to_latest_posts(): void
     {
         $config = BlueskyModuleConfig::fromArray(['default_type' => 'invalid', 'default_sort' => 'invalid']);

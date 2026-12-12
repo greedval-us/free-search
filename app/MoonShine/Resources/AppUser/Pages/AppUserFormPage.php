@@ -8,6 +8,7 @@ use App\Models\User;
 use App\MoonShine\Resources\AppUser\AppUserResource;
 use App\MoonShine\Resources\UserSubscription\Pages\UserSubscriptionIndexPage;
 use App\MoonShine\Support\UserQuotaSummaryFormatter;
+use App\Support\Access\Enums\AccountPlan;
 use Illuminate\Validation\Rule;
 use MoonShine\Contracts\Core\TypeCasts\DataWrapperContract;
 use MoonShine\Contracts\UI\ComponentContract;
@@ -61,7 +62,7 @@ final class AppUserFormPage extends FormPage
             Box::make(__('admin_panel.sections.access_management'), [
                 Select::make(__('admin_panel.fields.plan'), 'subscription_plan', static fn (mixed $original): string => $original instanceof User
                     ? $original->currentPlan()->value
-                    : User::SUBSCRIPTION_PLAN_FREE)
+                    : AccountPlan::Free->value)
                     ->options(UserSubscriptionIndexPage::planOptions())
                     ->onApply(static fn (mixed $data, mixed $value, mixed $field): mixed => $data),
 

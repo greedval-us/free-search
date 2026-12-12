@@ -17,11 +17,11 @@ class TrackingPageProcessorTest extends TestCase
         parent::setUp();
         $this->travelTo(now()->setDate(2026, 9, 10)->startOfDay());
         config(['telegram_tracking.page_size' => 2]);
-        $this->source = new TelegramTrackingSource([
+        $this->source = (new TelegramTrackingSource)->forceFill([
             'cursor_id' => 0, 'offset_id' => 0, 'high_id' => 0,
             'collect_from' => now()->subHours(6), 'window_end' => now(),
         ]);
-        $this->source->setRelation('tracking', new TelegramTracking(['mode' => 'keyword', 'query' => 'test']));
+        $this->source->setRelation('tracking', (new TelegramTracking)->forceFill(['mode' => 'keyword', 'query' => 'test']));
     }
 
     public function test_non_matches_and_service_messages_advance_the_page_without_mutating_source(): void

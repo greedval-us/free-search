@@ -26,9 +26,9 @@ abstract class SocialAnalyticsReportsController extends Controller
     public function index(Request $request): JsonResponse
     {
         $userId = $request->user()->id;
-        $model = $this->config::SCHEDULE;
-        $reportsModel = $model::REPORT;
-        $field = $model::TARGETS;
+        $model = $this->config::scheduleModel();
+        $reportsModel = $model::reportModel();
+        $field = $model::targetsColumn();
         $schedules = $model::query()->forUser($userId)->latest('id')->get();
         $reports = $reportsModel::query()->historyForUser($userId)
             ->paginate($this->config->integer('list_page_size'));
@@ -72,13 +72,13 @@ abstract class SocialAnalyticsReportsController extends Controller
 
         $response = response()->json($saved->data, 200, DocumentResponseHeaders::download(), JSON_UNESCAPED_UNICODE);
 
-        return $response->header('Content-Disposition', $response->headers->makeDisposition('attachment', $this->config::MODULE.'-analytics-'.$saved->id.'.json'));
+        return $response->header('Content-Disposition', $response->headers->makeDisposition('attachment', $this->config::moduleKey().'-analytics-'.$saved->id.'.json'));
     }
 
     private function completedReport(Request $request, int $id): ScheduledAnalyticsReport
     {
-        $model = $this->config::SCHEDULE;
-        $reports = $model::REPORT;
+        $model = $this->config::scheduleModel();
+        $reports = $model::reportModel();
 
         return $reports::query()->forUser($request->user()->id)
             ->where('status', ScheduledAnalyticsReport::COMPLETED)->whereNotNull('data')->findOrFail($id);
@@ -90,20 +90,20 @@ abstract class SocialAnalyticsReportsController extends Controller
 
         return $this->localizedHtmlReportResponse(
             locale: in_array($locale, ['ru', 'en'], true) ? $locale : app()->getLocale(),
-            view: 'reports.'.$this->config::MODULE.'.analytics', report: $saved->data,
+            view: 'reports.'.$this->config::moduleKey().'.analytics', report: $saved->data,
             extraViewData: [
                 'previousReport' => $saved->data['previousReport'] ?? [],
                 'generatedAt' => $saved->completed_at?->setTimezone($saved->schedule?->timezone ?? $this->config->timezone())->format($this->reportGeneratedAtFormat()),
             ],
-            download: $download, filenamePrefix: $this->config::MODULE.'-analytics-'.$saved->id,
-            filenameTarget: $saved->getAttribute($saved->targetColumn()),
+            download: $download, filenamePrefix: $this->config::moduleKey().'-analytics-'.$saved->id,
+            filenameTarget: $saved->target(),
         );
     }
 
     protected function schedulePayload(SocialAnalyticsSchedule $schedule): array
     {
         return [
-            'id' => $schedule->id, 'name' => $schedule->name, $schedule::TARGETS => $schedule->getAttribute($schedule::TARGETS),
+            'id' => $schedule->id, 'name' => $schedule->name, $schedule::targetsColumn() => $schedule->getAttribute($schedule::targetsColumn()),
             'interval' => $schedule->interval, 'sendTime' => $schedule->send_time, 'timezone' => $schedule->timezone,
             'sendToBot' => $schedule->send_to_bot, 'enabled' => $schedule->enabled,
             'nextRunAt' => $schedule->next_run_at?->toIso8601String(), 'createdAt' => $schedule->created_at?->toIso8601String(),

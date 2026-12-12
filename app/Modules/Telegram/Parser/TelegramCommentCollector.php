@@ -92,7 +92,7 @@ final readonly class TelegramCommentCollector
         }
 
         $processedPosts = (int) ($cursor['commentPostIndex'] ?? 0);
-        $run['progress'] = ParserRunProgress::towardsFinishing(70, $processedPosts, count($postIds));
+        $run['progress'] = ParserRunProgress::towardsFinishing(TelegramParserStage::COMMENTS_START_PROGRESS, $processedPosts, count($postIds));
         if ($processedPosts >= count($postIds)) {
             $run['stage'] = TelegramParserStage::Finishing->value;
         }

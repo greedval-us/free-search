@@ -49,6 +49,7 @@ class ModulePinService implements ModulePinServiceInterface
         return UserModulePin::query()
             ->where('user_id', $user->id)
             ->orderBy('created_at')
+            ->orderBy('id')
             ->pluck('module_key')
             ->filter(fn ($value): bool => is_string($value) && $value !== '')
             ->values()

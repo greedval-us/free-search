@@ -3,8 +3,9 @@
 namespace App\Modules\SiteIntel\Application\Reports;
 
 use App\Support\Reports\ReportQueueSafety;
+use App\Support\Reports\Scheduling\AnalyticsReportQueueConfig;
 
-final class ReportConfig
+final class ReportConfig implements AnalyticsReportQueueConfig
 {
     public function __construct(private readonly ReportQueueSafety $queues) {}
 

@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Modules\YouTube\Analytics\Reports\AnalyticsReportException;
 use App\Modules\YouTube\Analytics\Reports\AnalyticsReportScheduleService;
 use App\Services\Access\Contracts\FeatureUsageCounterInterface;
+use App\Services\Dashboard\Contracts\SavedQueryServiceInterface;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
@@ -53,6 +54,9 @@ if ($argv[1] === 'schedule') {
     } catch (AnalyticsReportException $exception) {
         $result = $exception->reason;
     }
+} elseif ($argv[1] === 'saved-query') {
+    $app->make(SavedQueryServiceInterface::class)->saveFromRequestLog($user, (int) $argv[3]);
+    $result = 'saved';
 } elseif ($argv[1] === 'consume') {
     $receipt = $counter->consume($user, 'telegram.analytics', 2);
     $result = $receipt?->id;

@@ -38,11 +38,11 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public const ACCOUNT_TYPE_MODERATOR = 'moderator';
 
-    public const SUBSCRIPTION_PLAN_FREE = 'free';
+    public const SUBSCRIPTION_PLAN_FREE = AccountPlan::Free->value;
 
-    public const SUBSCRIPTION_PLAN_PLUS = 'plus';
+    public const SUBSCRIPTION_PLAN_PLUS = AccountPlan::Plus->value;
 
-    public const SUBSCRIPTION_PLAN_PRO = 'pro';
+    public const SUBSCRIPTION_PLAN_PRO = AccountPlan::Pro->value;
 
     /**
      * The attributes that should be cast.
@@ -142,7 +142,7 @@ class User extends Authenticatable implements MustVerifyEmail
     /**
      * Scope a query to only include admin users.
      */
-    public function scopeAdmins($query)
+    public function scopeAdmins(Builder $query): Builder
     {
         return $query->where('account_type', self::ACCOUNT_TYPE_ADMIN);
     }
@@ -150,7 +150,7 @@ class User extends Authenticatable implements MustVerifyEmail
     /**
      * Scope a query to only include blocked users.
      */
-    public function scopeBlocked($query)
+    public function scopeBlocked(Builder $query): Builder
     {
         return $query->where('is_blocked', true);
     }

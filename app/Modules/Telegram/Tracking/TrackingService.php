@@ -6,38 +6,58 @@ use App\Models\TelegramTracking;
 use App\Models\User;
 use App\Modules\Telegram\Tracking\Contracts\TrackingGateway;
 use App\Support\Access\Enums\AccountPlan;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 final readonly class TrackingService
 {
-    public function __construct(private TrackingConfig $config, private TrackingGateway $gateway,
-        private TrackingLifecycle $lifecycle, private TrackingCapacity $capacity) {}
+    public function __construct(
+        private TrackingConfig $config,
+        private TrackingGateway $gateway,
+        private TrackingLifecycle $lifecycle,
+        private TrackingCapacity $capacity,
+    ) {}
 
-    public function create(User $user, array $data): TelegramTracking
+    /** @return list<array{title: string, peer_id: string}> */
+    public function validateGroups(array $groups): array
+    {
+        return array_map(static fn (array $source) => [
+            'title' => $source['title'],
+            'peer_id' => $source['peer_id'],
+        ], $this->gateway->resolve($groups));
+    }
+
+    public function create(User $user, array $data, ?int $deadline = null): TelegramTracking
     {
         $this->config->ensureQueue();
         // The definitive quota check runs under a row lock after network validation.
         $this->lifecycle->synchronize($user->id);
-        $this->checkCapacity($user);
+        $this->ensureCanCreate($user);
         $sources = $this->gateway->resolve($data['groups'], $data['mode'] === 'keyword' ? $data['query'] : null);
 
-        return DB::transaction(function () use ($user, $data, $sources): TelegramTracking {
+        return DB::transaction(function () use ($user, $data, $sources, $deadline): TelegramTracking {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             $this->lifecycle->synchronizeLocked($locked);
-            $this->checkCapacity($locked);
-            if ($this->openTasks($locked)->count() >= $this->config->integer('max_open_tasks')) {
-                throw new TrackingException('open_limit');
+            $this->ensureCanCreate($locked);
+            $now = now()->toImmutable();
+            if ($deadline !== null && $now->timestamp >= $deadline) {
+                throw new TrackingException('validation_expired');
             }
             $task = TelegramTracking::query()->create([
-                'user_id' => $locked->id, 'name' => $data['name'], 'mode' => $data['mode'], 'query' => $data['query'],
+                'user_id' => $locked->id,
+                'name' => $data['name'],
+                'mode' => $data['mode'],
+                'query' => $data['query'],
                 'notify_bot' => $data['notify_bot'] ?? false,
                 ...$this->activationAttributes($locked),
-                'started_at' => now(), 'expires_at' => now()->addMonthsNoOverflow($this->config->integer('duration_months')),
+                'started_at' => $now,
+                'expires_at' => $now->addMonthsNoOverflow($this->config->integer('duration_months')),
             ]);
             foreach ($sources as $source) {
-                $task->sources()->create([...$source, 'collect_from' => now(),
-                    'next_check_at' => now()->addHours($this->config->interval())]);
+                $task->sources()->create([
+                    ...$source,
+                    'collect_from' => $now,
+                    'next_check_at' => $now->addHours($this->config->interval()),
+                ]);
             }
 
             return $task;
@@ -77,9 +97,16 @@ final readonly class TrackingService
             ...$this->activationAttributes($user),
         ]);
         $task->sources()->update([
-            'collect_from' => now(), 'window_start' => null, 'window_end' => null, 'collection_method' => null,
-            'offset_id' => 0, 'high_id' => 0, 'lease_token' => null, 'lease_until' => null,
-            'error_code' => null, 'failure_count' => 0,
+            'collect_from' => now(),
+            'window_start' => null,
+            'window_end' => null,
+            'collection_method' => null,
+            'offset_id' => 0,
+            'high_id' => 0,
+            'lease_token' => null,
+            'lease_until' => null,
+            'error_code' => null,
+            'failure_count' => 0,
             'next_check_at' => now()->addHours($this->config->interval()),
         ]);
     }
@@ -112,8 +139,12 @@ final readonly class TrackingService
         }
     }
 
-    private function openTasks(User $user): Builder
+    private function ensureCanCreate(User $user): void
     {
-        return TelegramTracking::query()->forUser($user->id)->unfinished()->where('expires_at', '>', now());
+        $this->checkCapacity($user);
+        $unfinished = TelegramTracking::query()->forUser($user->id)->unfinished()->where('expires_at', '>', now())->count();
+        if ($unfinished >= $this->config->integer('max_open_tasks')) {
+            throw new TrackingException('open_limit');
+        }
     }
 }

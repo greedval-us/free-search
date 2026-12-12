@@ -3,15 +3,18 @@
 namespace Tests\Feature;
 
 use App\Exceptions\PublicException;
+use App\Models\ScheduledReport;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 class ReportScheduleContractTest extends TestCase
@@ -82,6 +85,37 @@ class ReportScheduleContractTest extends TestCase
         $this->assertFalse($schedule->fresh()->enabled);
         $this->assertSame($nextRun, $schedule->fresh()->next_run_at->toIso8601String());
         Queue::assertCount(1);
+    }
+
+    #[DataProvider('modules')]
+    public function test_rolled_back_preparation_counts_once_and_releases_the_lease(string $serviceName, string $modelName, string $config, array $targets): void
+    {
+        config()->set($config.'.queue.connection', 'database');
+        config()->set($config.'.max_attempts', 1);
+        $user = User::factory()->create();
+        $service = app('App\\Modules\\'.$serviceName);
+        $schedule = $service->create($user, $targets + ['name' => 'Retry', 'interval' => '1', 'send_time' => '09:00', 'timezone' => 'UTC']);
+        Queue::fake()->serializeAndRestore();
+        $service->runNow($user, $schedule->id);
+        $report = $schedule->reports()->sole();
+        Queue::assertCount(1);
+        $job = Queue::pushed(array_key_first(Queue::pushedJobs()))->sole();
+        Event::listen('eloquent.updating: '.$report::class, static function (ScheduledReport $row): void {
+            if ($row->status === ScheduledReport::PROCESSING) {
+                throw new RuntimeException('Preparation failed before commit');
+            }
+        });
+
+        app()->call([$job, 'handle']);
+        app()->call([$job, 'handle']);
+
+        $report->refresh();
+        $this->assertSame(ScheduledReport::FAILED, $report->status);
+        $this->assertSame('generation_failed', $report->error_code);
+        $this->assertSame(1, $report->attempt_count);
+        $this->assertNull($report->lease_token);
+        $this->assertNull($report->lease_until);
+        $this->assertDatabaseCount('feature_usage_receipts', 0);
     }
 
     #[DataProvider('modules')]

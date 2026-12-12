@@ -8,15 +8,13 @@ use App\Modules\Bluesky\Analytics\BlueskyAnalyticsReportBuilder;
 use App\Modules\Bluesky\Analytics\Reports\Contracts\ScheduledBlueskyGatewayInterface;
 use App\Modules\Bluesky\Presenters\BlueskyActorPresenter;
 use App\Modules\Bluesky\Presenters\BlueskyPostPresenter;
+use App\Modules\Bluesky\Support\BlueskyModuleConfig;
 use App\Support\PublicBlueskyAccount;
 use Carbon\CarbonImmutable;
 use Throwable;
 
 class ScheduledBlueskyAnalytics
 {
-    private const METRICS = ['replyCount' => 'totalReplies', 'repostCount' => 'totalReposts',
-        'likeCount' => 'totalLikes', 'quoteCount' => 'totalQuotes'];
-
     public function __construct(
         private readonly ScheduledBlueskyGatewayInterface $gateway,
         private readonly BlueskyPostPresenter $postPresenter,
@@ -41,7 +39,7 @@ class ScheduledBlueskyAnalytics
         $pagesLoaded = 0;
         $maxPages = $this->config->integer('fetch_max_pages');
         for ($page = 0; $page < $maxPages; $page++) {
-            $payload = $this->gateway->getAuthorFeed($did, 100, $cursor);
+            $payload = $this->gateway->getAuthorFeed($did, BlueskyModuleConfig::MAX_PAGE_SIZE, $cursor);
             if (! isset($payload['feed']) || ! is_array($payload['feed']) || ! array_is_list($payload['feed'])) {
                 $this->invalidResponse();
             }
@@ -68,7 +66,7 @@ class ScheduledBlueskyAnalytics
                     continue;
                 }
                 $presented = $this->postPresenter->present($post);
-                foreach (self::METRICS as $metric => $summary) {
+                foreach (BlueskyAnalyticsReportBuilder::REACTION_METRICS as $metric) {
                     $value = $post[$metric] ?? null;
                     if ($value !== null && (! is_int($value) || $value < 0)) {
                         $this->invalidResponse();
@@ -95,23 +93,10 @@ class ScheduledBlueskyAnalytics
         }
         $posts = array_values($posts);
         $result = $this->builder->build('account', $actor, $profile, $posts, $maxPages, $pagesLoaded, timezone: $timezone)->toArray();
-        $postsByDay = collect($posts)->groupBy(fn (array $post): string => $this->timestamp($post['createdAt'])->setTimezone($timezone)->toDateString());
         $missing = [];
-        $timelineMetrics = ['replyCount' => 'replies', 'repostCount' => 'reposts', 'likeCount' => 'likes', 'quoteCount' => 'quotes'];
-        foreach (self::METRICS as $metric => $summary) {
+        foreach (BlueskyAnalyticsReportBuilder::REACTION_METRICS as $metric) {
             $missing[$metric] = count(array_filter($posts, static fn (array $post): bool => $post[$metric] === null));
-            $result['summary'][$summary] = $missing[$metric] === 0 ? array_sum(array_column($posts, $metric)) : null;
-            foreach ($result['timeline'] as &$point) {
-                $dayPosts = $postsByDay->get($point['day'], collect());
-                if ($dayPosts->contains(static fn (array $post): bool => $post[$metric] === null)) {
-                    $point[$timelineMetrics[$metric]] = null;
-                }
-            }
-            unset($point);
         }
-        $ranked = collect($posts)->filter(static fn (array $post): bool => ! in_array(null, array_intersect_key($post, self::METRICS), true));
-        $result['topPosts'] = $ranked->sortByDesc(static fn (array $post): int => array_sum(array_intersect_key($post, self::METRICS)))
-            ->take(8)->values()->all();
         $localFrom = $from->setTimezone($timezone);
         $localTo = $to->setTimezone($timezone);
         $result['range'] = ['accountInput' => $actor, 'dateFrom' => $localFrom->format('Y-m-d\TH:i:s.uP'),

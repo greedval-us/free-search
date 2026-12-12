@@ -7,6 +7,18 @@ use App\Modules\NewsMediaIntel\Domain\DTO\NewsMentionDTO;
 
 final class SearxngResultMapper
 {
+    public const ENGINE_LIMIT = 32;
+
+    public const ANSWER_LIMIT = 10;
+
+    public const INFOBOX_LIMIT = 5;
+
+    private const TEXT_LIST_LIMIT = 20;
+
+    private const INFOBOX_LINK_LIMIT = 5;
+
+    private const INFOBOX_ATTRIBUTE_LIMIT = 10;
+
     /** @param list<string> $categories */
     public function mention(mixed $result, int $position, array $categories): ?NewsMentionDTO
     {
@@ -18,7 +30,7 @@ final class SearxngResultMapper
         if ($title === '' || ! $this->isHttpUrl($url)) {
             return null;
         }
-        $engines = $this->texts($result['engines'] ?? [], 32, 100);
+        $engines = $this->texts($result['engines'] ?? [], self::ENGINE_LIMIT, 100);
         $engine = $this->plainText($result['engine'] ?? null, 100);
         if ($engine !== '') {
             $engines[] = $engine;
@@ -69,7 +81,7 @@ final class SearxngResultMapper
     }
 
     /** @return list<string> */
-    public function texts(mixed $values, int $limit = 20, int $textLimit = 500): array
+    public function texts(mixed $values, int $limit = self::TEXT_LIST_LIMIT, int $textLimit = 500): array
     {
         $texts = [];
         foreach (is_array($values) ? array_slice($values, 0, $limit) : [] as $value) {
@@ -83,9 +95,9 @@ final class SearxngResultMapper
     }
 
     /** @param list<string> $texts @return list<string> */
-    public function uniqueTexts(array $texts): array
+    public function uniqueTexts(array $texts, int $limit = self::TEXT_LIST_LIMIT): array
     {
-        return array_slice(array_values(array_unique($texts)), 0, 20);
+        return array_slice(array_values(array_unique($texts)), 0, $limit);
     }
 
     /** @param array<mixed> $records @return list<array<string, mixed>> */
@@ -103,7 +115,7 @@ final class SearxngResultMapper
     public function unresponsiveEngines(mixed $values): array
     {
         $engines = [];
-        foreach (is_array($values) ? array_slice($values, 0, 32) : [] as $value) {
+        foreach (is_array($values) ? array_slice($values, 0, self::ENGINE_LIMIT) : [] as $value) {
             if (! is_array($value)) {
                 continue;
             }
@@ -120,7 +132,7 @@ final class SearxngResultMapper
     public function answers(mixed $values): array
     {
         $answers = [];
-        foreach (is_array($values) ? array_slice($values, 0, 10) : [] as $value) {
+        foreach (is_array($values) ? array_slice($values, 0, self::ANSWER_LIMIT) : [] as $value) {
             $text = $this->plainText(is_array($value) ? ($value['answer'] ?? $value['content'] ?? $value['title'] ?? null) : $value, 2000);
             if ($text !== '') {
                 $answers[] = $text;
@@ -134,7 +146,7 @@ final class SearxngResultMapper
     public function infoboxes(mixed $values): array
     {
         $infoboxes = [];
-        foreach (is_array($values) ? array_slice($values, 0, 5) : [] as $value) {
+        foreach (is_array($values) ? array_slice($values, 0, self::INFOBOX_LIMIT) : [] as $value) {
             if (! is_array($value)) {
                 continue;
             }
@@ -144,12 +156,12 @@ final class SearxngResultMapper
                 continue;
             }
             $urls = $attributes = [];
-            foreach (is_array($value['urls'] ?? null) ? array_slice($value['urls'], 0, 5) : [] as $link) {
+            foreach (is_array($value['urls'] ?? null) ? array_slice($value['urls'], 0, self::INFOBOX_LINK_LIMIT) : [] as $link) {
                 if (is_array($link) && is_string($link['url'] ?? null) && $this->isHttpUrl($link['url'])) {
                     $urls[] = ['title' => $this->plainText($link['title'] ?? $link['name'] ?? null), 'url' => $link['url']];
                 }
             }
-            foreach (is_array($value['attributes'] ?? null) ? array_slice($value['attributes'], 0, 10) : [] as $attribute) {
+            foreach (is_array($value['attributes'] ?? null) ? array_slice($value['attributes'], 0, self::INFOBOX_ATTRIBUTE_LIMIT) : [] as $attribute) {
                 if (is_array($attribute)) {
                     $attributes[] = ['label' => $this->plainText($attribute['label'] ?? null), 'value' => $this->plainText($attribute['value'] ?? null)];
                 }

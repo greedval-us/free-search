@@ -7,9 +7,15 @@ use App\Support\Reports\Scheduling\SocialReportConfig;
 
 final class AnalyticsReportConfig extends SocialReportConfig
 {
-    public const MODULE = 'bluesky';
+    public static function moduleKey(): string
+    {
+        return 'bluesky';
+    }
 
-    public const SCHEDULE = BlueskyAnalyticsSchedule::class;
+    public static function scheduleModel(): string
+    {
+        return BlueskyAnalyticsSchedule::class;
+    }
 
     public static function error(string $reason): AnalyticsReportException
     {

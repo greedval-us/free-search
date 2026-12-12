@@ -9,7 +9,34 @@ final class SeoAuditCrawlerInspector
     public function __construct(
         private readonly SeoAuditHttpFetcherInterface $httpFetcher,
         private readonly SeoAuditRobotsRulesParser $robotsRulesParser,
+        private readonly SeoAuditCrawlAnalyzer $crawlAnalyzer,
+        private readonly SeoAuditInternationalAnalyzer $internationalAnalyzer,
+        private readonly SeoAuditCrawlBudgetAnalyzer $crawlBudgetAnalyzer,
+        private readonly SeoAuditSitemapUrlAuditor $sitemapUrlAuditor,
     ) {}
+
+    /**
+     * @return array{
+     *     robots: array, sitemap: array, crawl: array, international: array, crawlBudget: array, sitemapAudit: array
+     * }
+     */
+    public function inspect(string $finalUrl, string $host, int $crawlLimit): array
+    {
+        $scheme = (string) parse_url($finalUrl, PHP_URL_SCHEME);
+        $origin = sprintf('%s://%s', $scheme !== '' ? $scheme : 'https', $host);
+        $robots = $this->checkRobotsTxt($origin);
+        $sitemap = $this->checkSitemap($origin, (string) ($robots['sitemapFromRobots'] ?? ''));
+        $crawl = $this->crawlAnalyzer->analyze($finalUrl, $crawlLimit);
+
+        return [
+            'robots' => $robots,
+            'sitemap' => $sitemap,
+            'crawl' => $crawl,
+            'international' => $this->internationalAnalyzer->analyze($crawl),
+            'crawlBudget' => $this->crawlBudgetAnalyzer->analyze($host),
+            'sitemapAudit' => $this->sitemapUrlAuditor->auditIfAvailable($sitemap, $crawlLimit),
+        ];
+    }
 
     /**
      * @return array<string, mixed>

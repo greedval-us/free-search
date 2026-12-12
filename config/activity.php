@@ -14,7 +14,7 @@ return [
      */
     'run_url_routes' => [
         '/site-intel/site-health' => [
-            'base' => '/site-intel',
+            'route' => 'site-intel',
             'params' => [
                 'tab' => 'siteHealth',
                 'target' => ['keys' => ['target']],
@@ -22,7 +22,7 @@ return [
             ],
         ],
         '/site-intel/domain-lite' => [
-            'base' => '/site-intel',
+            'route' => 'site-intel',
             'params' => [
                 'tab' => 'domainLite',
                 'domain' => ['keys' => ['domain']],
@@ -30,7 +30,7 @@ return [
             ],
         ],
         '/site-intel/analytics' => [
-            'base' => '/site-intel',
+            'route' => 'site-intel',
             'params' => [
                 'tab' => 'analytics',
                 'target' => ['keys' => ['target']],
@@ -38,7 +38,7 @@ return [
             ],
         ],
         '/site-intel/report' => [
-            'base' => '/site-intel',
+            'route' => 'site-intel',
             'params' => [
                 'tab' => 'analytics',
                 'target' => ['keys' => ['target']],
@@ -46,7 +46,7 @@ return [
             ],
         ],
         '/telegram/search/messages' => [
-            'base' => '/telegram',
+            'route' => 'telegram',
             'params' => [
                 'tab' => 'search',
                 'chatUsername' => ['keys' => ['chatUsername']],
@@ -59,7 +59,7 @@ return [
             ],
         ],
         '/telegram/search/comments' => [
-            'base' => '/telegram',
+            'route' => 'telegram',
             'params' => [
                 'tab' => 'search',
                 'chatUsername' => ['keys' => ['chatUsername']],
@@ -69,7 +69,7 @@ return [
             ],
         ],
         '/telegram/analytics/summary' => [
-            'base' => '/telegram',
+            'route' => 'telegram',
             'params' => [
                 'tab' => 'analytics',
                 'chatUsername' => ['keys' => ['chatUsername']],
@@ -82,7 +82,7 @@ return [
             ],
         ],
         '/telegram/analytics/report' => [
-            'base' => '/telegram',
+            'route' => 'telegram',
             'params' => [
                 'tab' => 'analytics',
                 'chatUsername' => ['keys' => ['chatUsername']],
@@ -95,7 +95,7 @@ return [
             ],
         ],
         '/youtube/search/videos' => [
-            'base' => '/youtube',
+            'route' => 'youtube',
             'params' => [
                 'tab' => 'search',
                 'q' => ['keys' => ['q']],
@@ -115,7 +115,7 @@ return [
             ],
         ],
         '/youtube/analytics/summary' => [
-            'base' => '/youtube',
+            'route' => 'youtube',
             'params' => [
                 'tab' => 'analytics',
                 'mode' => ['keys' => ['mode']],
@@ -128,7 +128,7 @@ return [
             ],
         ],
         '/youtube/analytics/report' => [
-            'base' => '/youtube',
+            'route' => 'youtube',
             'params' => [
                 'tab' => 'analytics',
                 'mode' => ['keys' => ['mode']],
@@ -141,7 +141,7 @@ return [
             ],
         ],
         '/youtube/parser/comments' => [
-            'base' => '/youtube',
+            'route' => 'youtube',
             'params' => [
                 'tab' => 'parser',
                 'videoId' => ['keys' => ['videoId']],
@@ -152,7 +152,7 @@ return [
             ],
         ],
         '/mastodon/search' => [
-            'base' => '/mastodon',
+            'route' => 'mastodon',
             'params' => [
                 'tab' => 'search',
                 'q' => ['keys' => ['q']],
@@ -171,7 +171,7 @@ return [
             ],
         ],
         '/mastodon/analytics/summary' => [
-            'base' => '/mastodon',
+            'route' => 'mastodon',
             'params' => [
                 'tab' => 'analytics',
                 'mode' => ['keys' => ['mode']],
@@ -185,7 +185,7 @@ return [
             ],
         ],
         '/bluesky/search' => [
-            'base' => '/bluesky',
+            'route' => 'bluesky',
             'params' => [
                 'tab' => 'search',
                 'q' => ['keys' => ['q']],
@@ -204,7 +204,7 @@ return [
             ],
         ],
         '/bluesky/analytics/summary' => [
-            'base' => '/bluesky',
+            'route' => 'bluesky',
             'params' => [
                 'tab' => 'analytics',
                 'mode' => ['keys' => ['mode']],

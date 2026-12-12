@@ -16,7 +16,7 @@ class TelegramAnalyticsSnapshotsTest extends TestCase
 
     public function test_comparison_is_built_server_side_with_one_credit_and_report_is_read_only(): void
     {
-        config()->set('access.plans.free.telegram.analytics', 1);
+        config()->set('access.plans.free', [...config('access.plans.free'), 'telegram.analytics' => 1]);
         $this->mock(TelegramAnalyticsService::class, function ($mock): void {
             $mock->shouldReceive('build')->once()->with(
                 'example', Mockery::on(fn ($date) => $date->toDateString() === '2026-09-02'),

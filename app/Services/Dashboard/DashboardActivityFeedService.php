@@ -4,14 +4,16 @@ namespace App\Services\Dashboard;
 
 use App\Models\RequestLog;
 use App\Support\Activity\RequestLogRunUrlBuilder;
+use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 class DashboardActivityFeedService
 {
+    private const FEED_LIMIT = 60;
+
     public function __construct(
         private readonly RequestLogRunUrlBuilder $runUrlBuilder,
-        private readonly DashboardFilterNormalizer $filterNormalizer,
     ) {}
 
     /**
@@ -19,14 +21,13 @@ class DashboardActivityFeedService
      * @param  array<string, string>  $filters
      * @return array<int, array<string, mixed>>
      */
-    public function build($query, array $filters): array
+    public function build(Builder $query, array $filters, CarbonImmutable $now): array
     {
-        $query = $this->applyFilters($query, $filters);
-
-        return (clone $query)
+        return $this->applyFilters($query, $filters, $now)
             ->latest('created_at')
-            ->limit(60)
-            ->get()
+            ->latest('id')
+            ->limit(self::FEED_LIMIT)
+            ->get(['id', 'module_key', 'query_preview', 'created_at', 'path', 'method', 'request_data'])
             ->map(function (RequestLog $record): array {
                 $moduleKey = is_string($record->module_key) ? $record->module_key : 'unknown';
                 $payload = is_array($record->request_data) ? $record->request_data : [];
@@ -35,7 +36,7 @@ class DashboardActivityFeedService
                     'request_log_id' => $record->id,
                     'module_key' => $moduleKey,
                     'query_preview' => $record->query_preview ?: '',
-                    'at' => optional($record->created_at)?->toIso8601String(),
+                    'at' => $record->created_at?->toIso8601String(),
                     'run_url' => $this->runUrlBuilder->build(
                         path: $record->path,
                         method: $record->method,
@@ -52,7 +53,7 @@ class DashboardActivityFeedService
      * @param  array<string, string>  $filters
      * @return Builder<RequestLog>
      */
-    private function applyFilters($query, array $filters)
+    private function applyFilters(Builder $query, array $filters, CarbonImmutable $now): Builder
     {
         if ($filters['module_key'] !== '') {
             $query->where('module_key', $filters['module_key']);
@@ -64,26 +65,24 @@ class DashboardActivityFeedService
 
         $hasExplicitDates = $filters['date_from'] !== '' || $filters['date_to'] !== '';
 
-        if (! $hasExplicitDates && $filters['period'] !== '') {
-            $days = $this->filterNormalizer->resolvePeriodDays($filters['period']);
+        if (! $hasExplicitDates) {
+            $period = DashboardPeriod::from($filters['period']);
 
-            if ($days > 0) {
-                $query->where('created_at', '>=', now()->subDays($days));
-            }
+            return $query->where('created_at', '>=', $period->start($now));
         }
 
         if ($filters['date_from'] !== '') {
             try {
-                $query->where('created_at', '>=', Carbon::parse($filters['date_from'])->startOfDay());
-            } catch (\Throwable) {
+                $query->where('created_at', '>=', CarbonImmutable::parse($filters['date_from'])->startOfDay());
+            } catch (InvalidFormatException) {
                 // Keep query without date_from filter when date is invalid.
             }
         }
 
         if ($filters['date_to'] !== '') {
             try {
-                $query->where('created_at', '<=', Carbon::parse($filters['date_to'])->endOfDay());
-            } catch (\Throwable) {
+                $query->where('created_at', '<=', CarbonImmutable::parse($filters['date_to'])->endOfDay());
+            } catch (InvalidFormatException) {
                 // Keep query without date_to filter when date is invalid.
             }
         }

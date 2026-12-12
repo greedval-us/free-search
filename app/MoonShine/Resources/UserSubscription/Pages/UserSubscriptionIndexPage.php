@@ -9,6 +9,7 @@ use App\Models\UserSubscription;
 use App\MoonShine\Resources\AppUser\AppUserResource;
 use App\MoonShine\Resources\Shared\Pages\AdminIndexPage;
 use App\MoonShine\Resources\UserSubscription\UserSubscriptionResource;
+use App\Support\Access\Enums\AccountPlan;
 use Illuminate\Database\Eloquent\Builder;
 use MoonShine\Contracts\UI\FieldContract;
 use MoonShine\Laravel\Fields\Relationships\BelongsTo;
@@ -83,12 +84,12 @@ final class UserSubscriptionIndexPage extends AdminIndexPage
             ),
             $this->customTag(
                 __('admin_panel.tags.plus_users'),
-                static fn (Builder $query): Builder => $query->where('plan', User::SUBSCRIPTION_PLAN_PLUS),
+                static fn (Builder $query): Builder => $query->where('plan', AccountPlan::Plus->value),
                 'sparkles',
             ),
             $this->customTag(
                 __('admin_panel.tags.pro_users'),
-                static fn (Builder $query): Builder => $query->where('plan', User::SUBSCRIPTION_PLAN_PRO),
+                static fn (Builder $query): Builder => $query->where('plan', AccountPlan::Pro->value),
                 'shield-check',
             ),
         ];
@@ -97,9 +98,9 @@ final class UserSubscriptionIndexPage extends AdminIndexPage
     public static function planOptions(): array
     {
         return [
-            User::SUBSCRIPTION_PLAN_FREE => 'free',
-            User::SUBSCRIPTION_PLAN_PLUS => 'plus',
-            User::SUBSCRIPTION_PLAN_PRO => 'pro',
+            AccountPlan::Free->value => 'free',
+            AccountPlan::Plus->value => 'plus',
+            AccountPlan::Pro->value => 'pro',
         ];
     }
 
@@ -115,8 +116,8 @@ final class UserSubscriptionIndexPage extends AdminIndexPage
     private static function planBadge(string $plan): string
     {
         return match ($plan) {
-            User::SUBSCRIPTION_PLAN_PRO => 'success',
-            User::SUBSCRIPTION_PLAN_PLUS => 'warning',
+            AccountPlan::Pro->value => 'success',
+            AccountPlan::Plus->value => 'warning',
             default => 'gray',
         };
     }

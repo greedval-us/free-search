@@ -22,8 +22,8 @@ abstract readonly class SocialReportScheduler
     public function maintain(): int
     {
         $this->config->ensureQueue();
-        $model = $this->config::SCHEDULE;
-        $reports = $model::REPORT;
+        $model = $this->config::scheduleModel();
+        $reports = $model::reportModel();
         $model::query()->where('enabled', true)->where('next_run_at', '<=', now())
             ->select('id')->limit($this->config->integer('dispatch_batch'))->orderBy('next_run_at')->orderBy('id')->get()
             ->each(function (SocialAnalyticsSchedule $candidate) use ($model): void {
@@ -53,16 +53,16 @@ abstract readonly class SocialReportScheduler
     /** @return list<int> IDs of newly created reports */
     public function createOccurrence(SocialAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): array
     {
-        $model = $this->config::SCHEDULE;
+        $model = $this->config::scheduleModel();
         if (! $schedule instanceof $model) {
             throw new InvalidArgumentException('The schedule belongs to another report module.');
         }
 
-        $reports = $schedule::REPORT;
+        $reports = $schedule::reportModel();
         $column = (new $reports)->targetColumn();
         $reportIds = [];
         $range = $this->period->range($schedule, $scheduledFor);
-        foreach ($schedule->getAttribute($schedule::TARGETS) as $target) {
+        foreach ($schedule->getAttribute($schedule::targetsColumn()) as $target) {
             $report = $reports::query()->firstOrCreate([
                 'schedule_id' => $schedule->id, $column => $target, 'scheduled_for' => $scheduledFor,
             ], ['user_id' => $schedule->user_id, ...$range, 'status' => $reports::PENDING,
@@ -78,11 +78,11 @@ abstract readonly class SocialReportScheduler
     /** @param  list<int>|null  $reportIds  Null selects the next scheduled batch. */
     public function dispatch(?array $reportIds = null): int
     {
-        $model = $this->config::SCHEDULE;
+        $model = $this->config::scheduleModel();
         $job = $this->job;
 
         return $this->dispatcher->dispatch(
-            $model::REPORT,
+            $model::reportModel(),
             $this->config,
             static fn (int $id, string $token) => new $job($id, $token),
             $this->generator->fail(...),

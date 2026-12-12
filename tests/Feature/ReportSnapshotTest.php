@@ -19,7 +19,7 @@ class ReportSnapshotTest extends TestCase
 
     public function test_snapshot_flag_does_not_allow_two_seo_requests_with_one_daily_credit(): void
     {
-        config()->set('access.plans.free.site-intel.seo-audit', 1);
+        config()->set('access.plans.free', [...config('access.plans.free'), 'site-intel.seo-audit' => 1]);
         $this->mock(SeoAuditServiceInterface::class)->shouldReceive('audit')->once()->andReturn(new SeoAuditResultDTO([]));
         $user = User::factory()->create();
         $this->actingAs($user)->getJson(route('site-intel.seo-audit', ['target' => 'example.com', 'snapshotRole' => 'previous']))->assertOk();
@@ -29,7 +29,7 @@ class ReportSnapshotTest extends TestCase
 
     public function test_saved_seo_report_can_be_downloaded_after_quota_is_exhausted_without_new_analysis(): void
     {
-        config()->set('access.plans.free.site-intel.seo-audit', 1);
+        config()->set('access.plans.free', [...config('access.plans.free'), 'site-intel.seo-audit' => 1]);
         $this->mock(SeoAuditServiceInterface::class)->shouldReceive('audit')->once()->andReturn(new SeoAuditResultDTO([]));
         $user = User::factory()->create();
         $this->actingAs($user)->getJson(route('site-intel.seo-audit', ['target' => 'example.com']))->assertOk();

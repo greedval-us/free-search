@@ -14,6 +14,7 @@
 
 ```bash
 composer run lint:check
+composer run analyse
 php artisan test
 npm run quality:check
 npm run test:unit

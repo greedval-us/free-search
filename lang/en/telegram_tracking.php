@@ -5,6 +5,7 @@ return [
         'groups_one_per_line' => 'Enter each group or channel on a new line, not separated by spaces.',
     ],
     'errors' => [
+        'validation_expired' => 'The request expired. Check your tracking list before submitting again.',
         'limit' => 'Your active tracking limit has been reached. Pause or stop another task first.',
         'open_limit' => 'Too many unfinished tasks. Stop an unused task first.',
         'group_unavailable' => 'A group or channel was not found or is inaccessible to the service. No task was created.',

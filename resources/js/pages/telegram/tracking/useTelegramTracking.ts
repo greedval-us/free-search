@@ -3,6 +3,7 @@ import { useI18n } from '@/composables/useI18n';
 import { ApiError, apiRequestOrThrow } from '@/lib/api';
 import type { RequestOptions } from '@/lib/api';
 import * as trackingRoutes from '@/routes/telegram/tracking';
+import { submitTrackingOperation } from './submitTrackingOperation';
 import type {
     TrackingAction,
     TrackingForm,
@@ -23,6 +24,7 @@ export const useTelegramTracking = () => {
     const hasMoreMessages = ref(false);
     const busy = ref(false);
     const error = ref('');
+    const notice = ref('');
     const validatedGroups = ref<string[]>([]);
     const form = ref<TrackingForm>({
         name: '',
@@ -39,13 +41,16 @@ export const useTelegramTracking = () => {
             ...options,
             query: { ...options.query, locale: locale.value },
             headers: {
+                ...(options.method === 'POST'
+                    ? { Prefer: 'respond-async' }
+                    : {}),
                 'X-CSRF-TOKEN':
                     document.querySelector<HTMLMetaElement>(
                         'meta[name="csrf-token"]'
                     )?.content ?? '',
             },
-            signal: controller.signal,
-            retry: { attempts: 0 },
+            signal: options.signal ?? controller.signal,
+            retry: options.retry ?? { attempts: 0 },
         });
 
     const perform = async <T>(operation: () => Promise<T>) => {
@@ -55,6 +60,7 @@ export const useTelegramTracking = () => {
 
         busy.value = true;
         error.value = '';
+        notice.value = '';
 
         try {
             return await operation();
@@ -131,9 +137,15 @@ export const useTelegramTracking = () => {
     const validateGroups = () =>
         perform(async () => {
             const input = form.value.groups;
-            const result = await request<{ groups: { title: string }[] }>(
+            validatedGroups.value = [];
+            const result = await submitTrackingOperation<{
+                groups: { title: string }[];
+            }>(
+                request,
                 trackingRoutes.validate.url(),
-                { method: 'POST', body: { groups: groups() } }
+                { groups: groups() },
+                controller.signal,
+                t('telegramTracking.validationTimeout')
             );
 
             if (form.value.groups === input) {
@@ -144,13 +156,14 @@ export const useTelegramTracking = () => {
         });
     const create = () =>
         perform(async () => {
-            const created = await request<{ id: number }>(
+            const created = await submitTrackingOperation<{ id: number }>(
+                request,
                 trackingRoutes.store.url(),
-                {
-                    method: 'POST',
-                    body: { ...form.value, groups: groups() },
-                }
+                { ...form.value, groups: groups() },
+                controller.signal,
+                t('telegramTracking.validationTimeout')
             );
+            notice.value = t('telegramTracking.created');
             form.value.name = '';
             form.value.groups = '';
             form.value.query = '';
@@ -205,6 +218,7 @@ export const useTelegramTracking = () => {
         hasMoreMessages,
         busy,
         error,
+        notice,
         form,
         groupsError,
         validatedGroups,

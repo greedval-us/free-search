@@ -4,7 +4,7 @@ Free Search обрабатывает credentials внешних API, польз�
 
 ## Implemented
 
-- Laravel session/web authentication через Fortify; passwords имеют Eloquent cast `hashed`.
+- Fortify отвечает за аутентификацию пользователей, Eloquent хеширует пароли. Для регистрации, смены и сброса нужен пароль длиной от 12 символов с буквами обоих регистров, цифрами и спецсимволами. В production дополнительно действует правило `uncompromised()`. Существующие пароли при входе заново не проверяются на соответствие этим требованиям.
 - `User` реализует email verification; основной app group использует `auth` + `verified`.
 - Fortify 2FA с challenge, confirmation и recovery codes; security page может требовать password confirmation.
 - Login и 2FA rate limits — по 5 попыток в минуту; password update route — `throttle:6,1`.

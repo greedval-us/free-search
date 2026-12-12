@@ -5,16 +5,16 @@ namespace App\Support\Dashboard;
 class DashboardModuleRegistry
 {
     /**
-     * @var array<string, string>
+     * @var list<string>
      */
-    private const MODULE_URLS = [
-        'bluesky' => '/bluesky',
-        'mastodon' => '/mastodon',
-        'site-intel' => '/site-intel',
-        'news-media-intel' => '/news-media-intel',
-        'telegram' => '/telegram',
-        'shifr' => '/shifr',
-        'youtube' => '/youtube',
+    private const MODULE_ROUTES = [
+        'bluesky',
+        'mastodon',
+        'site-intel',
+        'news-media-intel',
+        'telegram',
+        'shifr',
+        'youtube',
     ];
 
     /**
@@ -22,12 +22,12 @@ class DashboardModuleRegistry
      */
     public function keys(): array
     {
-        return array_keys(self::MODULE_URLS);
+        return self::MODULE_ROUTES;
     }
 
     public function isSupported(string $moduleKey): bool
     {
-        return array_key_exists($moduleKey, self::MODULE_URLS);
+        return in_array($moduleKey, self::MODULE_ROUTES, true);
     }
 
     public function resolveFromRouteName(string $routeName): ?string
@@ -43,6 +43,6 @@ class DashboardModuleRegistry
 
     public function resolveUrl(string $moduleKey): string
     {
-        return self::MODULE_URLS[$moduleKey] ?? '/dashboard';
+        return route($this->isSupported($moduleKey) ? $moduleKey : 'dashboard', absolute: false);
     }
 }

@@ -17,12 +17,12 @@ class TrackingMessageReaderTest extends TestCase
     {
         parent::setUp();
         $this->travelTo(now()->setDate(2026, 9, 10)->startOfDay());
-        $this->source = new TelegramTrackingSource([
+        $this->source = (new TelegramTrackingSource)->forceFill([
             'peer_id' => '-100123456789', 'cursor_id' => 50, 'offset_id' => 0, 'high_id' => 50,
             'collect_from' => now()->subDays(10), 'window_start' => now()->subHours(6), 'window_end' => now(),
             'collection_method' => TelegramTrackingSource::SEARCH,
         ]);
-        $this->source->setRelation('tracking', new TelegramTracking(['mode' => 'keyword', 'query' => 'test query']));
+        $this->source->setRelation('tracking', (new TelegramTracking)->forceFill(['mode' => 'keyword', 'query' => 'test query']));
     }
 
     public function test_search_uses_fixed_inclusive_time_bounds_and_keeps_overlap_below_cursor(): void

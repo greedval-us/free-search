@@ -83,6 +83,19 @@ class RegistrationTest extends TestCase
         $response->assertSessionHasErrors(['password']);
     }
 
+    public function test_registration_rejects_an_otherwise_valid_eleven_character_password(): void
+    {
+        $this->post(route('register.store'), [
+            'name' => 'Test User',
+            'email' => 'test@laravel.com',
+            'password' => 'ValidPass1!',
+            'password_confirmation' => 'ValidPass1!',
+            'accept_service_rules' => '1',
+        ])->assertSessionHasErrors('password');
+
+        $this->assertGuest();
+    }
+
     public function test_registration_is_rate_limited_by_ip(): void
     {
         config()->set('security.rate_limits.registration.per_minute', 2);

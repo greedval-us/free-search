@@ -26,7 +26,7 @@ composer run test
 
 | Сценарий | Имя базы | Префикс переменных | Команда |
 | --- | --- | --- | --- |
-| Конкурентные списания и возвраты квоты, лимит расписаний YouTube | `free_search_quota_concurrency_test` | `QUOTA_CONCURRENCY_DB_` | `php artisan test --filter=FeatureUsageConcurrencyTest` |
+| Конкурентные списания и возвраты квоты, лимит расписаний YouTube, параллельное сохранение запросов на Dashboard | `free_search_quota_concurrency_test` | `QUOTA_CONCURRENCY_DB_` | `php artisan test --filter=FeatureUsageConcurrencyTest` |
 | Обновление схемы, старых заданий очереди и контрольной точки парсера | `free_search_refactor_upgrade_test` | `MIGRATION_UPGRADE_DB_` | `php vendor/bin/phpunit --filter=MigrationUpgradeTest` |
 
 Для каждого запуска второго сценария подготовьте пустую базу обновления. Тест загружает [синтетические данные предыдущей версии](../tests/Fixtures/refactor-upgrade-baseline.README.md), применяет миграции и проверяет, что старые задания корректно продолжаются.
@@ -47,11 +47,13 @@ npm run i18n:check
 
 CI отдельно запускает Vitest и полную проверку PHP-стиля через `composer run lint:check`. Pint использует Laravel preset из `pint.json` и проверяет весь проект, а не только изменённые файлы.
 
+`composer run analyse` запускает PHPStan с Larastan на уровне 5. В `phpstan.neon` перечислены сервисы дашборда, общий планировщик, шесть генераторов отчётов и задания генерации для четырёх социальных модулей. Остальные директории пока не входят в эту проверку.
+
 ## GitHub Actions
 
 | Job | Фактические проверки |
 | --- | --- |
-| `quality` | проверка Composer manifest/lock, генерация Wayfinder routes, `npm run quality:check`, `npm run test:unit`, `composer run lint:check` |
+| `quality` | проверка Composer manifest/lock, генерация Wayfinder routes, `npm run quality:check`, `npm run test:unit`, `composer run lint:check`, `composer run analyse` |
 | `tests` | сборка интерфейса и основной PHPUnit-набор на MySQL 8.4, включая конкурентные транзакции на отдельной тестовой базе |
 | `build` | env preparation и `npm run build` |
 | `migration-upgrade` | обновление baseline-схемы и queued data на MySQL 8.4 через `MigrationUpgradeTest` |
@@ -65,6 +67,7 @@ CI отдельно запускает Vitest и полную проверку P
 
 ```bash
 composer run lint:check
+composer run analyse
 php artisan test
 npm run quality:check
 npm run test:unit

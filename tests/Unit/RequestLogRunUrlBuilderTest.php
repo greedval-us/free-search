@@ -7,6 +7,23 @@ use Tests\TestCase;
 
 class RequestLogRunUrlBuilderTest extends TestCase
 {
+    public function test_named_routes_keep_the_same_query_encoding_as_cached_base_paths(): void
+    {
+        $builder = app(RequestLogRunUrlBuilder::class);
+        $payload = ['q' => 'A + B & C'];
+        $expected = '/youtube?tab=search&q=A+%2B+B+%26+C&autorun=1';
+        $this->assertSame($expected, $builder->build('youtube/search/videos', 'GET', $payload));
+
+        config()->set('activity.run_url_routes', [
+            '/youtube/search/videos' => [
+                'base' => '/youtube',
+                'params' => ['tab' => 'search', 'q' => ['keys' => ['q']], 'autorun' => '1'],
+            ],
+        ]);
+
+        $this->assertSame($expected, $builder->build('/youtube/search/videos', 'GET', $payload));
+    }
+
     public function test_it_builds_mastodon_search_repeat_url(): void
     {
         $url = app(RequestLogRunUrlBuilder::class)->build(

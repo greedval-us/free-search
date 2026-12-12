@@ -104,7 +104,7 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
                     continue;
                 }
 
-                $data->appendEmbeddedReply($reply, $commentId, $threadId);
+                $data->addReply($reply, $commentId, $threadId);
             }
         }
 
@@ -176,10 +176,7 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
                 continue;
             }
 
-            $replyId = (string) ($item['id'] ?? '');
-            $snippet = is_array($item['snippet'] ?? null) ? $item['snippet'] : [];
-
-            $data->appendReplySnippet($snippet, $replyId, $parentCommentId, $threadId);
+            $data->addReply($this->commentThreadPresenter->presentReply($item), $parentCommentId, $threadId);
         }
 
         $nextPageToken = trim((string) ($payload['nextPageToken'] ?? ''));

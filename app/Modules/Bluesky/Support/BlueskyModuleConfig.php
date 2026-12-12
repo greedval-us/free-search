@@ -4,6 +4,8 @@ namespace App\Modules\Bluesky\Support;
 
 final class BlueskyModuleConfig
 {
+    public const MAX_PAGE_SIZE = 100;
+
     public const SEARCH_TYPES = ['all', 'posts', 'actors'];
 
     public const SEARCH_SORTS = ['top', 'latest'];
@@ -20,13 +22,13 @@ final class BlueskyModuleConfig
         $sort = $config['default_sort'] ?? null;
 
         return new self(
-            feedPageSize: max(1, min(100, self::intValue($parser, 'feed_page_size', 50))),
-            graphPageSize: max(1, min(100, self::intValue($parser, 'graph_page_size', 100))),
-            interactionPageSize: max(1, min(100, self::intValue($parser, 'interaction_page_size', 100))),
+            feedPageSize: max(1, min(self::MAX_PAGE_SIZE, self::intValue($parser, 'feed_page_size', 50))),
+            graphPageSize: max(1, min(self::MAX_PAGE_SIZE, self::intValue($parser, 'graph_page_size', self::MAX_PAGE_SIZE))),
+            interactionPageSize: max(1, min(self::MAX_PAGE_SIZE, self::intValue($parser, 'interaction_page_size', self::MAX_PAGE_SIZE))),
             threadDepth: max(1, min(6, self::intValue($parser, 'thread_depth', 6))),
             timezone: trim($timezone) !== '' ? $timezone : self::DEFAULT_TIMEZONE,
             searchLimitDefault: max(1, self::intValue($config, 'search_limit_default', 10)),
-            searchLimitMax: max(1, self::intValue($config, 'search_limit_max', 25)),
+            searchLimitMax: max(1, min(self::MAX_PAGE_SIZE, self::intValue($config, 'search_limit_max', 25))),
             defaultType: in_array($type, self::SEARCH_TYPES, true) ? $type : 'posts',
             defaultSort: in_array($sort, self::SEARCH_SORTS, true) ? $sort : 'latest',
         );

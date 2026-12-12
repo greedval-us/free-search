@@ -43,17 +43,6 @@ enum TelegramMediaKind: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Photo => 'Фото',
-            self::Video => 'Видео',
-            self::Document => 'Документ',
-            self::Audio => 'Аудио',
-            self::Geo => 'Геопозиция',
-            self::Poll => 'Опрос',
-            self::Contact => 'Контакт',
-            self::LinkPreview => 'Ссылка',
-            self::Other => 'Медиа',
-            self::None => 'Нет',
-        };
+        return (string) __('telegram_media.'.$this->value);
     }
 }

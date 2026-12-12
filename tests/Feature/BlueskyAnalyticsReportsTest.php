@@ -359,6 +359,44 @@ class BlueskyAnalyticsReportsTest extends TestCase
         $this->assertSame(5, BlueskyAnalyticsSchedule::query()->forUser($user->id)->count());
     }
 
+    public function test_quota_exceptions_during_preparation_obey_the_same_backoff_and_attempt_limit(): void
+    {
+        $user = User::factory()->create();
+        $schedule = $this->createSchedule($user);
+        Bus::fake([GenerateAnalyticsReport::class]);
+        app(AnalyticsReportScheduleService::class)->runNow($user, $schedule->id);
+        $report = $schedule->reports()->sole();
+        $allowed = app(FeatureAccessServiceInterface::class)->inspect($user, 'bluesky.analytics', false);
+        $access = $this->mock(FeatureAccessServiceInterface::class);
+        $access->shouldReceive('inspect')->times(3)->andReturn($allowed);
+        $access->shouldReceive('consumeResource')->times(3)->andThrow(new RuntimeException('Quota service unavailable'));
+        $this->mock(ScheduledBlueskyAnalytics::class)->shouldNotReceive('build');
+        $generator = app(AnalyticsReportGenerator::class);
+        $scheduler = app(AnalyticsReportScheduler::class);
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $token = $report->fresh()->lease_token;
+            $generator->generate($report->id, $token);
+            $generator->generate($report->id, $token);
+            $report->refresh();
+            $this->assertSame($attempt, $report->attempt_count);
+            $this->assertNull($report->lease_token);
+            $this->assertSame(0, $scheduler->dispatch());
+            if ($attempt < 3) {
+                $this->assertSame(BlueskyAnalyticsReport::PENDING, $report->status);
+                $delay = config('bluesky_analytics_reports.retry_seconds') * $attempt;
+                $this->assertTrue($report->available_at->equalTo(now()->addSeconds($delay)));
+                $this->travel($delay)->seconds();
+                $this->assertSame(1, $scheduler->dispatch());
+            }
+        }
+
+        $this->assertSame(BlueskyAnalyticsReport::FAILED, $report->status);
+        $this->assertSame('generation_failed', $report->error_code);
+        $this->assertFalse($report->quota_charged);
+        $this->assertUsedCredits(0, $user);
+    }
+
     public function test_exhausted_generation_retries_refund_once_and_preserve_safe_failure(): void
     {
         $user = User::factory()->create();

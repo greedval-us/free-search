@@ -28,12 +28,23 @@ final readonly class TrackingScheduler
         $this->config->ensureQueue();
         $sources = TelegramTrackingSource::query()->where('next_check_at', '<=', now())->leaseAvailable()
             ->whereHas('tracking', fn ($query) => $query->active()->where('expires_at', '>', now()))
-            ->orderBy('next_check_at')->limit($this->config->integer('dispatch_batch'))->get();
+            ->orderBy('next_check_at')->orderBy('id')->limit($this->config->integer('dispatch_batch'))->get();
         $count = 0;
         foreach ($sources as $source) {
-            $token = (string) Str::uuid();
-            $claimed = TelegramTrackingSource::query()->whereKey($source->id)->leaseAvailable()
-                ->update(['lease_token' => $token, 'lease_until' => now()->addSeconds($this->config->integer('lease_seconds'))]);
+            // A queued job keeps its token across redispatches. Only a worker owns a timed lease.
+            $pendingToken = $source->lease_until === null ? $source->lease_token : null;
+            $token = $pendingToken ?? (string) Str::uuid();
+            $claimed = TelegramTrackingSource::query()
+                ->whereKey($source->id)
+                ->where('lease_token', $source->lease_token)
+                ->where('next_check_at', '<=', now())
+                ->whereHas('tracking', fn ($query) => $query->active()->where('expires_at', '>', now()))
+                ->leaseAvailable()
+                ->update([
+                    'lease_token' => $token,
+                    'lease_until' => null,
+                    'next_check_at' => now()->addSeconds($this->config->integer('lease_seconds')),
+                ]);
             if (! $claimed) {
                 continue;
             }
@@ -42,7 +53,7 @@ final readonly class TrackingScheduler
                 $count++;
             } catch (Throwable $exception) {
                 TelegramTrackingSource::query()->whereKey($source->id)->where('lease_token', $token)
-                    ->update(['lease_token' => null, 'lease_until' => null]);
+                    ->update(['lease_token' => $pendingToken, 'next_check_at' => $source->next_check_at]);
                 Log::warning('Telegram tracking queue unavailable.', ['exception_class' => $exception::class]);
             }
         }

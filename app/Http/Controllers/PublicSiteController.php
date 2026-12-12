@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Modules\ParserSupport\ParserRunConfig;
 use App\Modules\Telegram\Tracking\TrackingConfig;
 use App\Services\PublicSite\PublicFeatureCatalog;
 use Inertia\Inertia;
@@ -22,7 +23,7 @@ final class PublicSiteController extends Controller
         return Inertia::render('public/Features', $this->shared());
     }
 
-    public function show(string $feature, TrackingConfig $tracking): Response
+    public function show(string $feature, TrackingConfig $tracking, ParserRunConfig $parser): Response
     {
         $page = collect($this->catalog->pages())->firstWhere('slug', $feature);
         abort_if($page === null, 404);
@@ -36,7 +37,7 @@ final class PublicSiteController extends Controller
                 'sources' => $tracking->integer('max_sources'),
                 'months' => $tracking->integer('duration_months'),
                 'days' => $tracking->integer('retention_days'),
-                'parserDays' => (int) config('osint.parser_runs.retention_days'),
+                'parserDays' => $parser->retentionDays(),
             ],
         ]);
     }

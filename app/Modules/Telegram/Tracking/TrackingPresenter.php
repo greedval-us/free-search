@@ -10,6 +10,18 @@ final readonly class TrackingPresenter
 {
     public function __construct(private TrackingConfig $config) {}
 
+    public function limits(): array
+    {
+        return [
+            'max_sources' => $this->config->integer('max_sources'),
+            'keyword_min_length' => $this->config->integer('keyword_min_length'),
+            'interval_hours' => $this->config->interval(),
+            'max_interval_hours' => $this->config->integer('max_interval_hours'),
+            'retention_days' => $this->config->integer('retention_days'),
+            'duration_months' => $this->config->integer('duration_months'),
+        ];
+    }
+
     public function task(TelegramTracking $task): array
     {
         return [

@@ -18,7 +18,7 @@ final class BlueskyActorResourceRequest extends FormRequest
     {
         return [
             'actor' => ['required', 'string', 'max:255'],
-            'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:'.$this->blueskyModuleConfig()->searchLimitMax()],
             'cursor' => ['nullable', 'string', 'max:255'],
             'filter' => ['nullable', 'string', 'max:64'],
         ];
@@ -31,7 +31,9 @@ final class BlueskyActorResourceRequest extends FormRequest
 
     public function limit(): int
     {
-        return max(1, min(100, (int) ($this->validated('limit') ?? $this->blueskyModuleConfig()->searchLimitDefault())));
+        $config = $this->blueskyModuleConfig();
+
+        return min($config->searchLimitMax(), max(1, (int) ($this->validated('limit') ?? $config->searchLimitDefault())));
     }
 
     public function cursor(): ?string

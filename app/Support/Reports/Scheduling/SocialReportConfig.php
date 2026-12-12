@@ -3,6 +3,7 @@
 namespace App\Support\Reports\Scheduling;
 
 use App\Exceptions\PublicException;
+use App\Models\SocialAnalyticsSchedule;
 use App\Support\Reports\ReportQueueSafety;
 
 abstract class SocialReportConfig implements AnalyticsReportQueueConfig
@@ -19,13 +20,18 @@ abstract class SocialReportConfig implements AnalyticsReportQueueConfig
 
     public const DEFAULT_QUEUE_TIMEOUT = 120;
 
+    abstract public static function moduleKey(): string;
+
+    /** @return class-string<SocialAnalyticsSchedule> */
+    abstract public static function scheduleModel(): string;
+
     public function __construct(private readonly ReportQueueSafety $queues) {}
 
     abstract public static function error(string $reason): PublicException;
 
     public static function group(): string
     {
-        return static::MODULE.'_analytics_reports';
+        return static::moduleKey().'_analytics_reports';
     }
 
     public static function timeout(): int

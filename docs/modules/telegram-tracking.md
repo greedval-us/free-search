@@ -6,9 +6,9 @@
 - Active quotas: Free 1, Plus 3, Pro 5. Maximum three unique sources per task.
 - Paused tasks release active slots; at most five unfinished tasks can be saved. Stop an unused task to free a saved slot.
 - Keyword mode uses Telegram `messages.search` with the supplied query (minimum three Unicode characters), not local substring matching. Telegram decides text matches, so arbitrary word fragments are not guaranteed. Exact sender ID mode still reads history and compares `from_id.user_id`; it does not require Telegram to resolve an unknown sender's `InputPeer`. Mentions, forwarded authors and anonymous/channel senders do not match a user ID.
-- Public usernames, t.me links and already accessible negative chat IDs are accepted. Invite links are not accepted. The collector never joins, imports an invite, subscribes, marks history read or sends messages to monitored chats.
+- Enter a public username or t.me link. Numeric chat IDs and invite links are rejected. The collector never joins, imports an invite, subscribes, marks history read or sends messages to monitored chats.
 - Enter each source on its own line. Spaces, tabs and embedded newlines within a source are rejected on both client and server.
-- Creation validates all sources against the same authorized service session and probes the operation required by the task: search with its actual keyword or readable history for sender ID mode. The separate source-check button checks history access; search access is checked at creation. Any failure rejects the entire task; no partially valid task is scheduled. Validation is cached for five minutes by session, sources and keyword, not a guarantee that a source remains accessible forever. Search access errors never trigger a history fallback or a join.
+- Creation validates all sources against the same authorized service session. Keyword mode checks search access with the actual keyword. Sender ID mode and the separate source-check button check history access. Creation always checks access again, even immediately after a successful preview. A failed check prevents the whole task from starting. Search errors never trigger a history fallback or a join.
 - The first check is due six hours after creation. A job reads one page, commits matches and progress, then yields. Both time boundaries and the collection method are fixed for the window across pagination, retries and worker restarts. There is no six-hour truncation when a check is late.
 - Search passes `min_date` and `max_date` with one-second adjustments to include both boundary seconds. Later windows re-read `TELEGRAM_TRACKING_SEARCH_OVERLAP_SECONDS` (default 300 seconds) before the last successful coverage time, never before activation/resume. They do not filter by the last matched ID: late-indexed messages with smaller IDs can still be found, and database uniqueness removes duplicates. Indexing delays beyond this overlap can still cause omissions.
 - A short nonempty search page is not considered final. Search continues by message ID until an empty response; an empty response flagged `inexact` is retried instead of advancing coverage. Repeated pages that make no progress also retry. Notifications are emitted only after completing the window. Already-running legacy history windows finish with the old matching rules before switching to search on their next window.
@@ -21,6 +21,16 @@
 - Bell notifications are aggregated per completed source check. Per-task Telegram opt-in AND the linked bot account's notification preference are required for bot alerts. Notification text is shared with the site's RU/EN dictionary.
 - Bot menu / Tracking reports sends current XLSX or JSON on request, not unsolicited files. Ownership, account verification, bot link and retention are checked at delivery time. Files already sent to Telegram cannot be recalled by website cleanup.
 
+## Background validation and creation
+
+The web client sends `Prefer: respond-async` on `POST /telegram/tracking/validate` and `POST /telegram/tracking`. Clients without this header retain synchronous validation and creation, including the delays between Telegram calls.
+
+The server validates the form before dispatch and returns HTTP 202 with a relative `status_url` and `timeout_seconds`. The client polls this URL every two seconds. After a temporary network failure, HTTP 429 or a retryable server error, it retries only the status GET within the original deadline. HTTP 202 means the operation is still pending. HTTP 200 returns public group metadata or the created task ID. Errors use the regular localized JSON envelope. The URL only works for the submitting user. Leaving the page stops polling. An accepted creation may still complete, so check the task list before resubmitting.
+
+The encrypted job runs on the tracking queue. The worker checks the account again and spaces Telegram requests according to `request_gap_seconds`. If the session is busy or cooling down, the worker releases the job for the required delay when enough time remains. It never shortens a Telegram wait. The worker must have its full job timeout available before starting. The default operation deadline is 120 seconds, including queue time. No task starts from an expired request.
+
+The shared cache holds the pending state and short-lived public result. Identical submissions by the same user share one pending operation. Successful creation requests keep their ID for the remainder of the submission window to protect against duplicate submissions after a lost response. If publishing the result fails after creation, the worker retries the cache write once. A second failure keeps the operation locked until the pending entry expires. Preview results never authorize a later creation.
+
 ## Layers
 
 - `app/Modules/Telegram/Tracking`: lifecycle, configuration, queue scheduling, incremental collector, gateway and reports.
@@ -31,7 +41,7 @@
 - `app/Http/Controllers/Telegram/TelegramTrackingController.php`: authenticated responses and downloads.
 - `app/Integrations/TelegramBot/TrackingArtifactProvider.php`: explicit integration adapter between module contracts. Neither feature module imports the other.
 - Database uniqueness prevents duplicate messages. User row locks serialize quota/lifecycle changes; source leases and per-source locks fence stale queue jobs. No Telegram network call runs inside a database transaction.
-- An interrupted worker lease becomes dispatchable again after five minutes. Jobs carry only a source ID and lease token, not message content or Telegram credentials.
+- Collection jobs carry a source ID and dispatch token. While the job waits in the queue, `lease_until` stays empty and `next_check_at` sets the recovery time. Redispatch reuses the same token so a slow queue cannot invalidate its own backlog. The first worker atomically consumes the token and starts a five-minute lease with a new token. Duplicate jobs cannot claim the same work. Expiry, pause and stop prevent late writes. A lost worker's window remains available for recovery.
 - Reports use the shared safe Excel binder and styling. Query-backed Excel and streamed JSON read messages incrementally, with a fixed upper message ID. Excel still needs spreadsheet memory proportional to workbook size; watch VPS memory for long-running, high-volume tasks. JSON is preferable for very large histories.
 
 ## Deployment
@@ -43,6 +53,8 @@
 5. Run workers and scheduler as the same service user with access to private MadelineProto sessions and a shared persistent cache. Do not use the array cache in production. Existing Telegram parsers share the service sessions and may contribute to Telegram rate limiting.
 6. Run `php artisan config:cache` and `php artisan queue:restart` after configuration/code changes. The bot keeps its existing separate worker and webhook; no bot token changes are required.
 7. Check `php artisan schedule:list`: `telegram:tracking-maintain` runs every minute, expires/pauses tasks, prunes data and dispatches due sources. The command can be run manually but will enqueue due collection jobs.
+
+The dispatch-token and background validation changes require no additional migration. Restart workers before serving the updated web client. Workers and the web server must share the application encryption key and the same persistent cache. `telegram_tracking.validation_timeout_seconds` replaces the unused `validation_cache_seconds` setting. Keep it longer than the job timeout.
 
 ## Verification
 

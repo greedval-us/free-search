@@ -4,28 +4,17 @@ namespace App\Modules\Bluesky;
 
 use App\Exceptions\Public\ExternalServiceRequestException;
 use App\Exceptions\Public\ExternalServiceUnavailableException;
-use App\Exceptions\Public\IntegrationMisconfiguredException;
 use App\Modules\Bluesky\Core\Contracts\BlueskyGatewayInterface;
 use App\Modules\Bluesky\Support\BlueskyApiConfig;
-use App\Modules\ParserSupport\ParserRunSourceRequestBudget;
-use App\Modules\ParserSupport\ParserRunSourceRequestBudgetExceeded;
 use App\Support\Observability\ExternalServiceLogger;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 
-final class BlueskyApiClient implements BlueskyGatewayInterface
+final readonly class BlueskyApiClient implements BlueskyGatewayInterface
 {
-    /**
-     * @var array<string, mixed>|null
-     */
-    private ?array $session = null;
-
     public function __construct(
-        private readonly BlueskyApiConfig $config,
-        private readonly ExternalServiceLogger $externalServiceLogger,
-        private readonly ParserRunSourceRequestBudget $sourceBudget,
+        private BlueskyApiConfig $config,
+        private ExternalServiceLogger $externalServiceLogger,
+        private BlueskySession $session,
     ) {}
 
     public function searchPosts(array $params): array
@@ -111,22 +100,8 @@ final class BlueskyApiClient implements BlueskyGatewayInterface
      */
     private function get(string $endpoint, array $query): array
     {
-        $response = $this->request($endpoint, $query);
-
-        return $response->json() ?? [];
-    }
-
-    /**
-     * @param  array<string, mixed>  $query
-     */
-    private function request(string $endpoint, array $query): Response
-    {
-        $this->guardConfig();
-
         try {
-            $response = $this->http()
-                ->withToken($this->accessJwt())
-                ->get($endpoint, $query);
+            $response = $this->session->authorizedRequest()->get($endpoint, $query);
         } catch (ConnectionException $exception) {
             $this->externalServiceLogger->logConnectionFailure('bluesky', $endpoint, $exception, [
                 'query' => $query,
@@ -153,120 +128,6 @@ final class BlueskyApiClient implements BlueskyGatewayInterface
             );
         }
 
-        return $response;
-    }
-
-    private function accessJwt(): string
-    {
-        if ($this->session !== null) {
-            return (string) ($this->session['accessJwt'] ?? '');
-        }
-
-        try {
-            $response = $this->http()->post('/xrpc/com.atproto.server.createSession', [
-                'identifier' => $this->config->identifier(),
-                'password' => $this->config->appPassword(),
-            ]);
-        } catch (ConnectionException $exception) {
-            $this->externalServiceLogger->logConnectionFailure(
-                'bluesky',
-                'createSession',
-                $exception,
-                ['baseUrl' => $this->config->pdsUrl()]
-            );
-            throw new ExternalServiceUnavailableException(
-                'errors.api.bluesky.unavailable',
-                'bluesky_session_unavailable',
-                previous: $exception,
-            );
-        }
-
-        if ($response->failed()) {
-            $this->externalServiceLogger->logHttpFailure(
-                'bluesky',
-                'createSession',
-                $response->status(),
-                ['baseUrl' => $this->config->pdsUrl()],
-                $response->body()
-            );
-            throw new ExternalServiceRequestException(
-                'errors.api.bluesky.authentication_failed',
-                $response->status(),
-                'bluesky_authentication_failed',
-            );
-        }
-
-        $session = $response->json() ?? [];
-        $accessJwt = trim((string) ($session['accessJwt'] ?? ''));
-
-        if ($accessJwt === '') {
-            $this->externalServiceLogger->logFallback(
-                'bluesky',
-                'createSession',
-                'missing_access_token',
-                ['baseUrl' => $this->config->pdsUrl()]
-            );
-            throw new ExternalServiceUnavailableException(
-                'errors.api.bluesky.authentication_failed',
-                'bluesky_missing_access_token',
-            );
-        }
-
-        $this->session = $session;
-
-        return $accessJwt;
-    }
-
-    private function http(): PendingRequest
-    {
-        return Http::baseUrl($this->config->pdsUrl())
-            ->acceptJson()
-            ->asJson()
-            ->timeout($this->config->timeoutSeconds())
-            ->beforeSending(fn () => $this->sourceBudget->charge())
-            ->retry(
-                $this->config->retryAttempts(),
-                $this->config->retryDelayMilliseconds(),
-                when: static fn (?\Throwable $exception): bool => ! $exception instanceof ParserRunSourceRequestBudgetExceeded,
-                throw: false,
-            );
-    }
-
-    private function guardConfig(): void
-    {
-        if ($this->config->identifier() === '') {
-            $this->externalServiceLogger->logMisconfiguration('bluesky', 'request');
-            throw new IntegrationMisconfiguredException('errors.api.bluesky.not_configured', 'bluesky_not_configured');
-        }
-
-        if ($this->config->appPassword() === '') {
-            $this->externalServiceLogger->logMisconfiguration('bluesky', 'request');
-            throw new IntegrationMisconfiguredException('errors.api.bluesky.not_configured', 'bluesky_not_configured');
-        }
-
-        if (! $this->isValidBaseUrl($this->config->pdsUrl())) {
-            $this->externalServiceLogger->logMisconfiguration('bluesky', 'request', [
-                'baseUrl' => $this->config->pdsUrl(),
-            ]);
-            throw new IntegrationMisconfiguredException('errors.api.bluesky.invalid_base_url', 'bluesky_invalid_base_url');
-        }
-    }
-
-    private function isValidBaseUrl(string $baseUrl): bool
-    {
-        if ($baseUrl === '') {
-            return false;
-        }
-
-        $parts = parse_url($baseUrl);
-
-        if ($parts === false) {
-            return false;
-        }
-
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        $host = (string) ($parts['host'] ?? '');
-
-        return in_array($scheme, ['http', 'https'], true) && $host !== '';
+        return $response->json() ?? [];
     }
 }

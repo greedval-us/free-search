@@ -23,7 +23,9 @@ class TelegramTrackingSource extends Model
 
     public function isClaimedBy(string $token): bool
     {
-        return $this->lease_token === $token && $this->tracking->status === TelegramTracking::ACTIVE;
+        return $this->lease_token === $token
+            && $this->lease_until?->isFuture()
+            && $this->tracking->status === TelegramTracking::ACTIVE;
     }
 
     public function usesSearch(): bool

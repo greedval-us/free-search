@@ -26,8 +26,8 @@ abstract readonly class SocialReportScheduleService
     public function create(User $user, array $data): SocialAnalyticsSchedule
     {
         $this->config->ensureQueue();
-        $model = $this->config::SCHEDULE;
-        $field = $model::TARGETS;
+        $model = $this->config::scheduleModel();
+        $field = $model::targetsColumn();
         $targets = $this->targets($data[$field] ?? [], $field);
         $interval = (string) ($data['interval'] ?? '');
         $time = (string) ($data['send_time'] ?? '');
@@ -54,7 +54,7 @@ abstract readonly class SocialReportScheduleService
 
     public function change(User $user, int $id, string $action): void
     {
-        $this->lifecycle->change($user, $this->config::SCHEDULE, $id, $action,
+        $this->lifecycle->change($user, $this->config::scheduleModel(), $id, $action,
             function (User $locked, SocialAnalyticsSchedule $schedule): void {
                 $this->config->ensureQueue();
                 $this->ensureAccess($locked);
@@ -71,7 +71,7 @@ abstract readonly class SocialReportScheduleService
         DB::transaction(function () use ($user, $id): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             $this->ensureAccess($locked);
-            $model = $this->config::SCHEDULE;
+            $model = $this->config::scheduleModel();
             $schedule = $model::query()->forUser($locked->id)->lockForUpdate()->findOrFail($id);
             $reportIds = $this->scheduler->createOccurrence($schedule, CarbonImmutable::now()->startOfSecond()->utc(), true);
             if ($reportIds !== []) {
@@ -82,7 +82,7 @@ abstract readonly class SocialReportScheduleService
 
     public function destroy(User $user, int $id): void
     {
-        $this->lifecycle->destroy($user, $this->config::SCHEDULE, $id);
+        $this->lifecycle->destroy($user, $this->config::scheduleModel(), $id);
     }
 
     private function ensureAccess(User $user): void
@@ -90,7 +90,7 @@ abstract readonly class SocialReportScheduleService
         if ($user->isBlocked() || ! $user->hasVerifiedEmail()) {
             throw $this->config::error('account_unavailable');
         }
-        if (! $this->access->inspect($user, $this->config::MODULE.'.analytics', false)->allowed) {
+        if (! $this->access->inspect($user, $this->config::moduleKey().'.analytics', false)->allowed) {
             throw $this->config::error('access_denied');
         }
     }

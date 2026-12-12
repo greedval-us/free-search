@@ -3,6 +3,7 @@ import { nextTick } from 'vue';
 import type * as Vue from 'vue';
 import { ApiError } from '@/lib/api';
 import type * as Api from '@/lib/api';
+import { apiRequestOrThrow } from '@/lib/api/client';
 import type { TrackingTask } from './types';
 import { useTelegramTracking } from './useTelegramTracking';
 
@@ -46,6 +47,27 @@ const listing = {
     limit: 1,
     active_count: 1,
     remaining: 0,
+};
+
+const mockValidationFetch = (timeoutSeconds = 120) => {
+    hooks.request.mockImplementation(apiRequestOrThrow);
+    vi.stubGlobal('window', {
+        location: { origin: 'https://free-search.test' },
+        __OSINT_FRONTEND_CONFIG__: { quotaPaths: ['/telegram/parser/start'] },
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        Response.json(
+            {
+                ok: true,
+                status_url: '/telegram/tracking/operations/example',
+                timeout_seconds: timeoutSeconds,
+            },
+            { status: 202 }
+        )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    return fetchMock;
 };
 
 describe('Telegram tracking state', () => {
@@ -93,6 +115,117 @@ describe('Telegram tracking state', () => {
         expect(state.form.value.query).toBe('ab');
         expect(state.error.value).toBe('Too short');
         expect(state.busy.value).toBe(false);
+    });
+
+    it('polls status without resending a creation request and selects the result', async () => {
+        const status = '/telegram/tracking/operations/example';
+        hooks.request
+            .mockResolvedValueOnce({ status_url: status, timeout_seconds: 120 })
+            .mockResolvedValueOnce({ pending: true })
+            .mockResolvedValueOnce({ id: task.id })
+            .mockResolvedValueOnce(listing)
+            .mockResolvedValueOnce({ items: [], has_more: false });
+        const state = useTelegramTracking();
+        const pending = state.create();
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(state.busy.value).toBe(true);
+        expect(hooks.request.mock.calls[0][1].headers.Prefer).toBe(
+            'respond-async'
+        );
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(await pending).toBe(task.id);
+        expect(
+            hooks.request.mock.calls.slice(1, 3).map(([url]) => url)
+        ).toEqual([status, status]);
+        expect(
+            hooks.request.mock.calls.filter(
+                ([, options]) => options.method === 'POST'
+            )
+        ).toHaveLength(1);
+        expect(state.selected.value?.id).toBe(task.id);
+        expect(state.notice.value).toBe('telegramTracking.created');
+    });
+
+    it('retries only the status GET after network, rate limit and service failures', async () => {
+        const fetchMock = mockValidationFetch()
+            .mockRejectedValueOnce(new TypeError('Connection lost'))
+            .mockResolvedValueOnce(
+                Response.json({ ok: false }, { status: 429 })
+            )
+            .mockResolvedValueOnce(
+                Response.json({ ok: false }, { status: 503 })
+            )
+            .mockResolvedValueOnce(
+                Response.json({ ok: true, groups: [{ title: 'Public group' }] })
+            );
+        const state = useTelegramTracking();
+        const pending = state.validateGroups();
+        await vi.advanceTimersByTimeAsync(8_000);
+        await pending;
+        expect(state.error.value).toBe('');
+        expect(state.validatedGroups.value).toEqual(['Public group']);
+        expect(
+            fetchMock.mock.calls.map(([, options]) => options?.method)
+        ).toEqual(['POST', 'GET', 'GET', 'GET', 'GET']);
+    });
+
+    it('reports a rejected validation immediately without retrying', async () => {
+        const fetchMock = mockValidationFetch().mockResolvedValueOnce(
+            Response.json(
+                { ok: false, message: 'Invalid group' },
+                { status: 422 }
+            )
+        );
+        const state = useTelegramTracking();
+        const pending = state.validateGroups();
+        await vi.advanceTimersByTimeAsync(2_000);
+        await pending;
+        expect(state.error.value).toBe('Invalid group');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops status retries at the original deadline', async () => {
+        const fetchMock = mockValidationFetch(5).mockRejectedValue(
+            new TypeError('Offline')
+        );
+        const state = useTelegramTracking();
+        const pending = state.validateGroups();
+        await vi.advanceTimersByTimeAsync(10_000);
+        await pending;
+        expect(state.error.value).toBe('telegramTracking.validationTimeout');
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the draft on timeout and cancels later validation polls', async () => {
+        hooks.request
+            .mockResolvedValueOnce({
+                status_url: '/status',
+                timeout_seconds: 3,
+            })
+            .mockResolvedValue({ pending: true });
+        const state = useTelegramTracking();
+        state.form.value.groups = '@public_group';
+        const pending = state.validateGroups();
+        await vi.advanceTimersByTimeAsync(6_000);
+        await pending;
+        expect(state.error.value).toBe('telegramTracking.validationTimeout');
+        expect(state.form.value.groups).toBe('@public_group');
+        expect(state.busy.value).toBe(false);
+        expect(hooks.request).toHaveBeenCalledTimes(2);
+    });
+
+    it('cancels the validation wait on unmount without another network call', async () => {
+        hooks.request.mockResolvedValue({
+            status_url: '/status',
+            timeout_seconds: 120,
+        });
+        const state = useTelegramTracking();
+        const pending = state.validateGroups();
+        await vi.advanceTimersByTimeAsync(1_000);
+        hooks.unmounted.forEach((callback) => callback());
+        await pending;
+        expect(hooks.request).toHaveBeenCalledTimes(1);
+        expect(state.error.value).toBe('');
     });
 
     it('invalidates group validation after editing the input', async () => {

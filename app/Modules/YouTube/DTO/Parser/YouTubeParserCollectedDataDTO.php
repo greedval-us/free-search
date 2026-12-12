@@ -8,17 +8,15 @@ final class YouTubeParserCollectedDataDTO implements ArrayPayloadable
 {
     /**
      * @param  array<string, bool>  $commentIds
-     * @param  array<string, bool>  $replyIds
      * @param  array<string, string>  $threadParentMap
      * @param  array<int, array<string, mixed>>  $commentsIndex
-     * @param  array<int, array<string, mixed>>  $repliesIndex
+     * @param  array<string, array<string, mixed>>  $repliesById
      */
     public function __construct(
         private array $commentIds = [],
-        private array $replyIds = [],
         private array $threadParentMap = [],
         private array $commentsIndex = [],
-        private array $repliesIndex = [],
+        private array $repliesById = [],
     ) {}
 
     /**
@@ -28,10 +26,9 @@ final class YouTubeParserCollectedDataDTO implements ArrayPayloadable
     {
         return new self(
             commentIds: self::boolMap($payload['commentIds'] ?? []),
-            replyIds: self::boolMap($payload['replyIds'] ?? []),
             threadParentMap: self::stringMap($payload['threadParentMap'] ?? []),
             commentsIndex: self::items($payload['commentsIndex'] ?? []),
-            repliesIndex: self::items($payload['repliesIndex'] ?? []),
+            repliesById: array_column(self::items($payload['repliesIndex'] ?? []), null, 'replyId'),
         );
     }
 
@@ -42,7 +39,7 @@ final class YouTubeParserCollectedDataDTO implements ArrayPayloadable
 
     public function repliesCount(): int
     {
-        return count($this->repliesIndex);
+        return count($this->repliesById);
     }
 
     /**
@@ -58,7 +55,7 @@ final class YouTubeParserCollectedDataDTO implements ArrayPayloadable
      */
     public function repliesIndex(): array
     {
-        return $this->repliesIndex;
+        return array_values($this->repliesById);
     }
 
     public function threadParentId(string $threadId): string
@@ -102,52 +99,28 @@ final class YouTubeParserCollectedDataDTO implements ArrayPayloadable
     /**
      * @param  array<string, mixed>  $reply
      */
-    public function appendEmbeddedReply(array $reply, string $commentId, string $threadId): bool
+    public function addReply(array $reply, string $parentCommentId, string $threadId): void
     {
         $replyId = (string) ($reply['id'] ?? '');
-        if ($replyId === '' || isset($this->replyIds[$replyId])) {
-            return false;
+        if ($replyId === '') {
+            return;
         }
 
-        $this->replyIds[$replyId] = true;
-        $this->repliesIndex[] = [
-            'replyId' => $replyId,
-            'parentCommentId' => $commentId,
-            'threadId' => $threadId,
-            'author' => (string) ($reply['author'] ?? ''),
-            'authorChannelUrl' => '',
-            'text' => (string) ($reply['text'] ?? ''),
-            'likeCount' => (int) ($reply['likeCount'] ?? 0),
-            'publishedAt' => (string) ($reply['publishedAt'] ?? ''),
-            'updatedAt' => (string) ($reply['publishedAt'] ?? ''),
-        ];
+        unset($reply['id']);
+        if (isset($this->repliesById[$replyId])) {
+            // A partial page must not erase fields already saved in the checkpoint.
+            $fields = array_filter($reply, static fn (mixed $value): bool => $value !== '' && $value !== null);
+            $this->repliesById[$replyId] = array_replace($this->repliesById[$replyId], $fields);
 
-        return true;
-    }
-
-    /**
-     * @param  array<string, mixed>  $snippet
-     */
-    public function appendReplySnippet(array $snippet, string $replyId, string $parentCommentId, string $threadId): bool
-    {
-        if ($replyId === '' || isset($this->replyIds[$replyId])) {
-            return false;
+            return;
         }
 
-        $this->replyIds[$replyId] = true;
-        $this->repliesIndex[] = [
+        $this->repliesById[$replyId] = [
             'replyId' => $replyId,
             'parentCommentId' => $parentCommentId,
             'threadId' => $threadId,
-            'author' => (string) ($snippet['authorDisplayName'] ?? ''),
-            'authorChannelUrl' => (string) ($snippet['authorChannelUrl'] ?? ''),
-            'text' => (string) ($snippet['textDisplay'] ?? ''),
-            'likeCount' => (int) ($snippet['likeCount'] ?? 0),
-            'publishedAt' => (string) ($snippet['publishedAt'] ?? ''),
-            'updatedAt' => (string) ($snippet['updatedAt'] ?? ''),
-        ];
-
-        return true;
+            ...$reply,
+        ] + ['likeCount' => 0];
     }
 
     /**
@@ -157,10 +130,10 @@ final class YouTubeParserCollectedDataDTO implements ArrayPayloadable
     {
         return [
             'commentIds' => $this->commentIds,
-            'replyIds' => $this->replyIds,
+            'replyIds' => array_fill_keys(array_keys($this->repliesById), true),
             'threadParentMap' => $this->threadParentMap,
             'commentsIndex' => $this->commentsIndex,
-            'repliesIndex' => $this->repliesIndex,
+            'repliesIndex' => $this->repliesIndex(),
         ];
     }
 

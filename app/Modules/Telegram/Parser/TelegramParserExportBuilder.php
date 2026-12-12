@@ -3,6 +3,7 @@
 namespace App\Modules\Telegram\Parser;
 
 use App\Modules\Export\Excel\SheetDefinition;
+use App\Modules\Telegram\Enums\TelegramMediaKind;
 use App\Modules\Telegram\Parser\Contracts\TelegramParserExportBuilderInterface;
 use App\Modules\Telegram\Support\TelegramConfig;
 use Carbon\Carbon;
@@ -11,7 +12,10 @@ use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
 class TelegramParserExportBuilder implements TelegramParserExportBuilderInterface
 {
-    public function __construct(private readonly TelegramConfig $config) {}
+    public function __construct(
+        private readonly TelegramConfig $config,
+        private readonly TelegramParserReactionsSheet $reactions,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $payload
@@ -27,7 +31,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
             $summary->build($payload, $this->config->timezone()),
             $messages,
             $comments,
-            $this->buildReactionsSheet($payload),
+            $this->reactions->build($payload),
         ];
     }
 
@@ -44,7 +48,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 continue;
             }
 
-            [$reactionCount, $reactionLabels] = $this->reactionSummary($message['reactions'] ?? []);
+            [$reactionCount, $reactionLabels] = $this->reactions->summary($message['reactions'] ?? []);
             $hasGift = ! empty($message['gifts']['hasGift']);
             $summary->addMessage(! empty($message['media']['hasMedia']), $hasGift, $reactionCount);
             $rows[] = [
@@ -56,10 +60,11 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 (int) ($message['repliesCount'] ?? 0),
                 $reactionCount,
                 $reactionLabels,
-                count($this->normalizeIntArray($message['reactionSenderIds'] ?? [])),
-                $hasGift ? 'yes' : 'no',
+                count($this->reactions->senderIds($message['reactionSenderIds'] ?? [])),
+                (string) __($hasGift ? 'exports.common.yes' : 'exports.common.no'),
                 $this->summarizeGiftTypes($message['gifts'] ?? []),
-                (string) (($message['media']['label'] ?? $message['media']['type'] ?? '') ?: ''),
+                TelegramMediaKind::tryFrom((string) ($message['media']['type'] ?? ''))?->label()
+                    ?? (string) ($message['media']['label'] ?? $message['media']['type'] ?? ''),
                 (string) ($message['message'] ?? ''),
                 (string) ($message['telegramUrl'] ?? ''),
             ];
@@ -106,7 +111,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 continue;
             }
 
-            [$reactionCount, $reactionLabels] = $this->reactionSummary($comment['reactions'] ?? []);
+            [$reactionCount, $reactionLabels] = $this->reactions->summary($comment['reactions'] ?? []);
             $summary->addComment($reactionCount);
             $rows[] = [
                 (int) ($comment['postId'] ?? 0),
@@ -139,50 +144,6 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
         );
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function buildReactionsSheet(array $payload): SheetDefinition
-    {
-        $reactions = is_array($payload['reactionsIndex'] ?? null) ? $payload['reactionsIndex'] : [];
-        $rows = [];
-
-        foreach ($reactions as $reaction) {
-            if (! is_array($reaction)) {
-                continue;
-            }
-
-            $senderIds = $this->normalizeIntArray($reaction['senderIds'] ?? []);
-            $rows[] = [
-                (string) ($reaction['entityType'] ?? ''),
-                (int) ($reaction['messageId'] ?? 0),
-                (int) ($reaction['commentId'] ?? 0),
-                (string) ($reaction['reactionKey'] ?? ''),
-                (string) ($reaction['reaction'] ?? ''),
-                (int) ($reaction['count'] ?? 0),
-                count($senderIds),
-                implode(', ', $senderIds),
-            ];
-        }
-
-        return new SheetDefinition(
-            title: (string) __('exports.telegram.sheets.reactions'),
-            headings: $this->translations('exports.telegram.reactions.headings'),
-            rows: $rows,
-            columnWidths: [
-                'A' => 14,
-                'B' => 12,
-                'C' => 12,
-                'D' => 24,
-                'E' => 18,
-                'F' => 10,
-                'G' => 14,
-                'H' => 34,
-            ],
-            centeredColumns: ['B', 'C', 'F', 'G'],
-        );
-    }
-
     private function excelDate(mixed $value): mixed
     {
         if (! is_numeric($value)) {
@@ -192,39 +153,6 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
         return ExcelDate::dateTimeToExcel(
             Carbon::createFromTimestamp((int) $value, $this->config->timezone())
         );
-    }
-
-    /** @return array{int, string} */
-    private function reactionSummary(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [0, ''];
-        }
-
-        $total = 0;
-        $parts = [];
-
-        foreach ($value as $reaction) {
-            if (! is_array($reaction)) {
-                continue;
-            }
-
-            $label = trim((string) ($reaction['emoji'] ?? $reaction['reaction'] ?? ''));
-            $count = (int) ($reaction['count'] ?? 0);
-            $total += $count;
-
-            if ($label === '' && $count <= 0) {
-                continue;
-            }
-
-            $parts[] = sprintf(
-                '%s x%d',
-                $label !== '' ? $label : (string) __('exports.common.reaction'),
-                $count,
-            );
-        }
-
-        return [$total, implode('; ', $parts)];
     }
 
     private function summarizeGiftTypes(mixed $value): string
@@ -239,28 +167,6 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
             static fn (mixed $type): string => trim((string) $type),
             $types,
         )));
-    }
-
-    /**
-     * @return array<int, int>
-     */
-    private function normalizeIntArray(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        $items = [];
-
-        foreach ($value as $item) {
-            $intValue = (int) $item;
-
-            if ($intValue > 0) {
-                $items[$intValue] = $intValue;
-            }
-        }
-
-        return array_values($items);
     }
 
     /**

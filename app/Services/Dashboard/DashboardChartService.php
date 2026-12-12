@@ -3,55 +3,45 @@
 namespace App\Services\Dashboard;
 
 use App\Models\RequestLog;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 class DashboardChartService
 {
     /**
      * @param  Builder<RequestLog>  $query
-     * @return array<int, array<string, mixed>>
+     * @return list<array{date: string, day: string, count: int}>
      */
-    public function build($query, int $days): array
+    public function build(Builder $query, CarbonImmutable $now): array
     {
-        $startDay = now()->startOfDay()->subDays($days - 1);
-
-        /** @var Collection<string, int> $rows */
-        $rows = (clone $query)
-            ->where('created_at', '>=', $startDay)
-            ->selectRaw('DATE(created_at) as day, COUNT(*) as total')
+        $counts = $query->toBase()
+            ->where('created_at', '>=', DashboardPeriod::Last7Days->start($now))
+            ->selectRaw('DATE(created_at) AS day, COUNT(*) AS total')
             ->groupBy('day')
             ->pluck('total', 'day');
 
-        $result = [];
-        for ($i = 0; $i < $days; $i++) {
-            $day = $startDay->copy()->addDays($i);
-            $key = $day->toDateString();
+        return $this->series($now, $counts->all());
+    }
 
-            $result[] = [
-                'date' => $key,
-                'day' => $day->format('D'),
-                'count' => (int) ($rows[$key] ?? 0),
-            ];
-        }
-
-        return $result;
+    /** @return list<array{date: string, day: string, count: int}> */
+    public function buildEmpty(CarbonImmutable $now): array
+    {
+        return $this->series($now, []);
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @param  array<string, int|string>  $counts
+     * @return list<array{date: string, day: string, count: int}>
      */
-    public function buildEmpty(int $days): array
+    private function series(CarbonImmutable $now, array $counts): array
     {
-        $startDay = now()->startOfDay()->subDays($days - 1);
         $result = [];
-
-        for ($i = 0; $i < $days; $i++) {
-            $day = $startDay->copy()->addDays($i);
+        for ($day = DashboardPeriod::Last7Days->start($now); $day->lte($now); $day = $day->addDay()) {
+            $key = $day->toDateString();
             $result[] = [
-                'date' => $day->toDateString(),
+                'date' => $key,
                 'day' => $day->format('D'),
-                'count' => 0,
+                'count' => (int) ($counts[$key] ?? 0),
             ];
         }
 

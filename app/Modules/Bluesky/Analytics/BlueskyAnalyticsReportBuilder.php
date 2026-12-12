@@ -8,6 +8,8 @@ use Illuminate\Support\Collection;
 
 final class BlueskyAnalyticsReportBuilder
 {
+    public const REACTION_METRICS = ['replyCount', 'repostCount', 'likeCount', 'quoteCount'];
+
     private const TOP_POSTS_LIMIT = 8;
 
     private const TOP_VALUES_LIMIT = 10;
@@ -27,6 +29,7 @@ final class BlueskyAnalyticsReportBuilder
         string $timezone = 'UTC',
     ): BlueskyAnalyticsResultDTO {
         $postCollection = collect($posts);
+        $metrics = array_flip(self::REACTION_METRICS);
 
         return new BlueskyAnalyticsResultDTO(
             profile: $profile,
@@ -45,10 +48,10 @@ final class BlueskyAnalyticsReportBuilder
                 'postsWithMediaCount' => $postCollection->where('hasMedia', true)->count(),
                 'postsWithLinksCount' => $postCollection->where('hasLinks', true)->count(),
                 'replyPostsCount' => $postCollection->where('postType', 'reply')->count(),
-                'totalReplies' => $postCollection->sum('replyCount'),
-                'totalReposts' => $postCollection->sum('repostCount'),
-                'totalLikes' => $postCollection->sum('likeCount'),
-                'totalQuotes' => $postCollection->sum('quoteCount'),
+                'totalReplies' => $this->reactionTotal($postCollection, 'replyCount'),
+                'totalReposts' => $this->reactionTotal($postCollection, 'repostCount'),
+                'totalLikes' => $this->reactionTotal($postCollection, 'likeCount'),
+                'totalQuotes' => $this->reactionTotal($postCollection, 'quoteCount'),
             ],
             timeline: $this->buildTimeline($postCollection, $timezone),
             topDomains: $this->countScalarValues($postCollection->pluck('domains')->flatten(1), 'domain'),
@@ -57,10 +60,8 @@ final class BlueskyAnalyticsReportBuilder
             topMentions: $topMentions ?? $this->buildTopMentions($postCollection),
             topLanguages: $this->countScalarValues($postCollection->pluck('languages')->flatten(1), 'language'),
             topPosts: $postCollection
-                ->sortByDesc(fn (array $post): int => (int) ($post['replyCount'] ?? 0)
-                    + (int) ($post['repostCount'] ?? 0)
-                    + (int) ($post['likeCount'] ?? 0)
-                    + (int) ($post['quoteCount'] ?? 0))
+                ->filter(static fn (array $post): bool => ! in_array(null, array_intersect_key($post, $metrics), true))
+                ->sortByDesc(static fn (array $post): int => array_sum(array_intersect_key($post, $metrics)))
                 ->take(self::TOP_POSTS_LIMIT)
                 ->values()
                 ->all(),
@@ -85,15 +86,30 @@ final class BlueskyAnalyticsReportBuilder
                     'posts' => $items->count(),
                     'postsWithMedia' => $items->where('hasMedia', true)->count(),
                     'postsWithLinks' => $items->where('hasLinks', true)->count(),
-                    'replies' => $items->sum('replyCount'),
-                    'reposts' => $items->sum('repostCount'),
-                    'likes' => $items->sum('likeCount'),
-                    'quotes' => $items->sum('quoteCount'),
+                    'replies' => $this->reactionTotal($items, 'replyCount'),
+                    'reposts' => $this->reactionTotal($items, 'repostCount'),
+                    'likes' => $this->reactionTotal($items, 'likeCount'),
+                    'quotes' => $this->reactionTotal($items, 'quoteCount'),
                 ];
             })
             ->sortBy('day')
             ->values()
             ->all();
+    }
+
+    /** @param  Collection<int, array<string, mixed>>  $posts */
+    private function reactionTotal(Collection $posts, string $metric): ?int
+    {
+        $total = 0;
+        foreach ($posts as $post) {
+            // Scheduled collection distinguishes unknown reaction counts from zero.
+            if (array_key_exists($metric, $post) && $post[$metric] === null) {
+                return null;
+            }
+            $total += (int) ($post[$metric] ?? 0);
+        }
+
+        return $total;
     }
 
     /**
@@ -145,6 +161,21 @@ final class BlueskyAnalyticsReportBuilder
      */
     private function buildTopMentions(Collection $posts): array
     {
+        return $this->topMentionCounts($posts)
+            ->map(fn (int $count, string $did): array => [
+                'did' => $did,
+                'count' => $count,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $posts
+     * @return Collection<string, int>
+     */
+    public function topMentionCounts(Collection $posts): Collection
+    {
         return $posts
             ->pluck('mentions')
             ->flatten(1)
@@ -152,13 +183,7 @@ final class BlueskyAnalyticsReportBuilder
             ->filter()
             ->countBy()
             ->sortDesc()
-            ->take(self::TOP_VALUES_LIMIT)
-            ->map(fn (int $count, string $did): array => [
-                'did' => $did,
-                'count' => $count,
-            ])
-            ->values()
-            ->all();
+            ->take(self::TOP_VALUES_LIMIT);
     }
 
     /**
