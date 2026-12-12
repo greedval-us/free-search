@@ -83,6 +83,7 @@ return [
         'signal_up' => 'Up',
         'signal_stable' => 'Stable',
         'queue_status' => 'Queue status',
+        'unavailable' => 'Unavailable',
         'ready_now' => 'Ready now',
         'in_progress' => 'In progress',
         'failed_jobs' => 'Failed jobs',

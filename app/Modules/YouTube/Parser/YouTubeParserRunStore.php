@@ -7,6 +7,8 @@ use App\Modules\YouTube\Enums\YouTubeParserStage;
 
 class YouTubeParserRunStore extends JsonRunStore
 {
+    protected const HISTORY_FIELDS = ['videoId'];
+
     protected function moduleKey(): string
     {
         return 'youtube';

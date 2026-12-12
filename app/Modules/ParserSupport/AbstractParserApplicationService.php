@@ -101,11 +101,9 @@ abstract class AbstractParserApplicationService implements ParserRunApplicationS
     {
         return $this->historyRepository
             ->forUser($userId, $this->moduleKey())
-            ->map(function (ParserRun $metadata) use ($userId): array {
-                $run = $this->runStore->get($userId, $metadata->run_id);
-
-                return $this->historyPresenter->present($metadata, $run);
-            })
+            ->map(fn (ParserRun $metadata): array => $this->historyPresenter->present(
+                $metadata, $this->runStore->historyPayload($metadata),
+            ))
             ->values()
             ->all();
     }

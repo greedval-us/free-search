@@ -43,17 +43,6 @@ export enum BlueskySearchSort {
     Latest = 'latest',
 }
 
-export enum BlueskyPostEngagementKind {
-    Likes = 'likes',
-    Reposts = 'reposts',
-}
-
-export enum BlueskyActorDetailKind {
-    Posts = 'posts',
-    Followers = 'followers',
-    Follows = 'follows',
-}
-
 export type BlueskyActor = {
     did: string;
     handle: string;
@@ -201,16 +190,6 @@ export type BlueskyThreadPayload = {
     };
 };
 
-export type BlueskyInteractionState = {
-    open: boolean;
-    loading: boolean;
-    loadingMore: boolean;
-    error: string | null;
-    items: BlueskyInteractionItem[];
-    hasMore: boolean;
-    nextCursor: string | null;
-};
-
 export type BlueskyPostListPayload = {
     items: BlueskyPost[];
     pagination: {
@@ -223,39 +202,6 @@ export type BlueskyPostListPayload = {
         actor: string;
         filter?: string | null;
     };
-};
-
-export type BlueskyThreadState = {
-    open: boolean;
-    loading: boolean;
-    error: string | null;
-    root: BlueskyThreadNode | null;
-    ancestors: BlueskyPost[];
-    replies: BlueskyThreadNode[];
-};
-
-export type BlueskyActorDetailsState = {
-    postsOpen: boolean;
-    followersOpen: boolean;
-    followsOpen: boolean;
-    postsLoading: boolean;
-    followersLoading: boolean;
-    followsLoading: boolean;
-    postsLoadingMore: boolean;
-    followersLoadingMore: boolean;
-    followsLoadingMore: boolean;
-    postsError: string | null;
-    followersError: string | null;
-    followsError: string | null;
-    posts: BlueskyPost[];
-    followers: BlueskyActor[];
-    follows: BlueskyActor[];
-    postsHasMore: boolean;
-    followersHasMore: boolean;
-    followsHasMore: boolean;
-    postsNextCursor: string | null;
-    followersNextCursor: string | null;
-    followsNextCursor: string | null;
 };
 
 export type BlueskyHashtagProfile = {

@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Modules\Bluesky\Core\Contracts\BlueskyGatewayInterface;
+use App\Modules\Bluesky\DTO\Parser\BlueskyParserCollectedDataDTO;
+use App\Modules\Bluesky\Enums\BlueskyParserInteractionKind;
 use App\Modules\Bluesky\Parser\BlueskyParserCollector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -10,6 +12,30 @@ use Tests\TestCase;
 
 class BlueskyParserCollectorTest extends TestCase
 {
+    public function test_all_indexes_preserve_identity_and_order_across_checkpoint_reloads(): void
+    {
+        $data = new BlueskyParserCollectedDataDTO;
+        $record = static function (BlueskyParserCollectedDataDTO $data): void {
+            $actor = ['did' => 'did:plc:alice'];
+            $data->recordFeedItem(['uri' => 'post']);
+            $data->recordFeedItem(['uri' => 'reply', 'postType' => 'reply']);
+            $data->recordReceivedReplies('post', [['uri' => 'received']]);
+            $data->recordFollower($actor);
+            $data->recordFollow($actor);
+            $data->recordReaction('post', 'cid', BlueskyParserInteractionKind::Likes, ['actor' => $actor]);
+        };
+        $record($data);
+        $saved = $data->toArray();
+        $restored = BlueskyParserCollectedDataDTO::fromArray($saved);
+        $record($restored);
+
+        $this->assertSame($saved, $restored->toArray());
+        $this->assertSame('post', $restored->authoredItem(0)['uri']);
+        $this->assertSame('reply', $restored->authoredItem(1)['uri']);
+        $this->assertSame(['received' => true], $saved['receivedReplyIds']);
+        $this->assertSame('like', $saved['reactionsIndex'][0]['kind']);
+    }
+
     public function test_configured_page_sizes_and_depth_are_used_for_posts_and_authored_replies(): void
     {
         config()->set('osint.bluesky.parser', [

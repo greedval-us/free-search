@@ -17,6 +17,7 @@ export const useMastodonParser = (t: TranslateFn) => {
         routes: ParserRoutes,
         initialStage: 'statuses',
         requestErrorMessage: () => t('mastodon.parser.errors.failed'),
+        stopErrorMessage: () => t('parser.actions.stopFailed'),
     });
 
     const canStart = computed(
@@ -39,6 +40,7 @@ export const useMastodonParser = (t: TranslateFn) => {
         form,
         settingsCollapsed,
         loading: parser.loading,
+        stopping: parser.stopping,
         error: parser.error,
         progress: parser.progress,
         stage: parser.stage,

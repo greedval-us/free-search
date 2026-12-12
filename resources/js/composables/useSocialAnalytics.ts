@@ -31,7 +31,6 @@ export const useSocialAnalytics = <T>(
     const { load, ...report } = useAnalyticsReport<T>(options);
     const panelCollapsed = shallowRef(false);
     const canRun = computed(() => form.value.target.trim().length > 0);
-    const isAccountMode = computed(() => form.value.mode === 'account');
 
     const clampNumber = (
         value: number,
@@ -159,7 +158,6 @@ export const useSocialAnalytics = <T>(
         form,
         panelCollapsed,
         canRun,
-        isAccountMode,
         clampLimit,
         clampPages,
         runAnalytics,

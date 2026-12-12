@@ -8,8 +8,6 @@ class QueueJob extends Model
 {
     public $timestamps = false;
 
-    protected $table = 'jobs';
-
     /**
      * @var array<string>
      */
@@ -21,6 +19,22 @@ class QueueJob extends Model
         'available_at',
         'created_at',
     ];
+
+    public static function isDatabaseQueue(): bool
+    {
+        return config('queue.connections.'.config('queue.default').'.driver') === 'database';
+    }
+
+    public function getTable(): string
+    {
+        return $this->table ?? config('queue.connections.'.config('queue.default').'.table', 'jobs');
+    }
+
+    public function getConnectionName(): ?string
+    {
+        return parent::getConnectionName()
+            ?? (self::isDatabaseQueue() ? config('queue.connections.'.config('queue.default').'.connection') : null);
+    }
 
     /**
      * @return array<string, string>

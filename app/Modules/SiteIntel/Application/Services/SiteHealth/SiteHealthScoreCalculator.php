@@ -42,8 +42,11 @@ final class SiteHealthScoreCalculator
     {
         $score = self::SCORE_MAX;
         $signals = [];
-        $applySignal = function (string $key, ?int $penalty = null) use (&$score, &$signals): void {
-            $score -= $penalty ?? self::SIGNAL_PENALTIES[$key];
+        $breakdown = [];
+        $applySignal = function (string $key, ?int $penalty = null) use (&$score, &$signals, &$breakdown): void {
+            $points = $penalty ?? self::SIGNAL_PENALTIES[$key];
+            $score -= $points;
+            $breakdown[] = compact('key', 'points');
             $signals[] = $key;
         };
 
@@ -100,6 +103,7 @@ final class SiteHealthScoreCalculator
             'value' => $score,
             'level' => $level,
             'signals' => array_values(array_unique($signals)),
+            'breakdown' => $breakdown,
         ];
     }
 }

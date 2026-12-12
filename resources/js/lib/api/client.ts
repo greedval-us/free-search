@@ -2,10 +2,7 @@ import { requestHeaders } from './csrf';
 import { ApiError, normalizeErrorPayload, parseApiEnvelope } from './errors';
 import { buildQueryString } from './query';
 import { getBackoffDelay, sleep, toRetryPolicy } from './retry';
-import {
-    resolveDefaultRetryPolicy,
-    resolveEndpointRetryPolicy,
-} from './retry-policies';
+import { resolveRetryPolicy } from './retry-policies';
 import type { ApiResult, RequestOptions } from './types';
 
 const isRetriableStatus = (status: number, retriableStatuses: number[]) =>
@@ -31,11 +28,7 @@ export const apiRequest = async <TData = unknown>(
 ): Promise<ApiResult<TData>> => {
     const method = options.method ?? 'GET';
     const retryPolicy = toRetryPolicy(
-        options.retry ??
-            resolveEndpointRetryPolicy(url, method) ??
-            (method === 'GET'
-                ? resolveDefaultRetryPolicy()
-                : { attempts: 0, retryOnNetworkError: false })
+        resolveRetryPolicy(url, method, options.retry)
     );
     const hashIndex = url.indexOf('#');
     const baseUrl = hashIndex === -1 ? url : url.slice(0, hashIndex);

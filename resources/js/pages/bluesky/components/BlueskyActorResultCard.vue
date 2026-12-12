@@ -1,28 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from '@/composables/useI18n';
-import type { BlueskyActor, BlueskyActorDetailsState } from '../types';
+import type { BlueskyCards } from '../composables/searchCards';
+import type { BlueskyActor } from '../types';
 import BlueskyActorProfileCard from './BlueskyActorProfileCard.vue';
 import BlueskyCompactPostCard from './BlueskyCompactPostCard.vue';
 
 defineProps<{
     actor: BlueskyActor;
-    state: BlueskyActorDetailsState;
+    state: ReturnType<BlueskyCards['actor']>;
     formatDate: (value: string) => string;
-    toggleActorPosts: (actor: BlueskyActor) => void | Promise<void>;
-    toggleActorFollowers: (actor: BlueskyActor) => void | Promise<void>;
-    toggleActorFollows: (actor: BlueskyActor) => void | Promise<void>;
-    loadActorPosts: (
-        actor: BlueskyActor,
-        append?: boolean
-    ) => void | Promise<void>;
-    loadActorFollowers: (
-        actor: BlueskyActor,
-        append?: boolean
-    ) => void | Promise<void>;
-    loadActorFollows: (
-        actor: BlueskyActor,
-        append?: boolean
-    ) => void | Promise<void>;
 }>();
 
 const { t } = useI18n();
@@ -34,10 +20,10 @@ const { t } = useI18n();
             <button
                 type="button"
                 class="intel-action"
-                @click="toggleActorPosts(actor)"
+                @click="state.posts.toggle()"
             >
                 {{
-                    state.postsOpen
+                    state.posts.open
                         ? t('bluesky.accounts.hidePosts')
                         : t('bluesky.accounts.showPosts')
                 }}
@@ -45,10 +31,10 @@ const { t } = useI18n();
             <button
                 type="button"
                 class="intel-action"
-                @click="toggleActorFollowers(actor)"
+                @click="state.followers.toggle()"
             >
                 {{
-                    state.followersOpen
+                    state.followers.open
                         ? t('bluesky.accounts.hideFollowers')
                         : t('bluesky.accounts.showFollowers')
                 }}
@@ -56,10 +42,10 @@ const { t } = useI18n();
             <button
                 type="button"
                 class="intel-action"
-                @click="toggleActorFollows(actor)"
+                @click="state.follows.toggle()"
             >
                 {{
-                    state.followsOpen
+                    state.follows.open
                         ? t('bluesky.accounts.hideFollows')
                         : t('bluesky.accounts.showFollows')
                 }}
@@ -67,44 +53,44 @@ const { t } = useI18n();
         </template>
 
         <template #details>
-            <div v-if="state.postsOpen" class="intel-subsection">
+            <div v-if="state.posts.open" class="intel-subsection">
                 <p
-                    v-if="state.postsLoading"
+                    v-if="state.posts.loading"
                     class="text-xs text-muted-foreground"
                 >
                     {{ t('bluesky.engagement.loading') }}
                 </p>
                 <p
-                    v-else-if="state.postsError"
+                    v-else-if="state.posts.error"
                     class="text-xs break-words text-destructive"
                 >
-                    {{ state.postsError }}
+                    {{ state.posts.error }}
                 </p>
                 <div v-else class="space-y-2">
                     <div class="intel-subsection-title">
                         {{ t('bluesky.accounts.postsSection') }}
                     </div>
                     <p
-                        v-if="state.posts.length === 0"
+                        v-if="state.posts.items.length === 0"
                         class="text-xs text-muted-foreground"
                     >
                         {{ t('bluesky.accounts.emptyPosts') }}
                     </p>
                     <BlueskyCompactPostCard
-                        v-for="post in state.posts"
+                        v-for="post in state.posts.items"
                         :key="`${actor.did}-post-${post.id}`"
                         :post="post"
                         :format-date="formatDate"
                     />
-                    <div v-if="state.postsHasMore" class="pt-1">
+                    <div v-if="state.posts.hasMore" class="pt-1">
                         <button
                             type="button"
-                            :disabled="state.postsLoadingMore"
+                            :disabled="state.posts.loadingMore"
                             class="intel-expand-button"
-                            @click="loadActorPosts(actor, true)"
+                            @click="state.posts.loadMore()"
                         >
                             {{
-                                state.postsLoadingMore
+                                state.posts.loadingMore
                                     ? t('bluesky.search.loadingMore')
                                     : t('bluesky.search.loadMore')
                             }}
@@ -113,43 +99,43 @@ const { t } = useI18n();
                 </div>
             </div>
 
-            <div v-if="state.followersOpen" class="intel-subsection">
+            <div v-if="state.followers.open" class="intel-subsection">
                 <p
-                    v-if="state.followersLoading"
+                    v-if="state.followers.loading"
                     class="text-xs text-muted-foreground"
                 >
                     {{ t('bluesky.engagement.loading') }}
                 </p>
                 <p
-                    v-else-if="state.followersError"
+                    v-else-if="state.followers.error"
                     class="text-xs break-words text-destructive"
                 >
-                    {{ state.followersError }}
+                    {{ state.followers.error }}
                 </p>
                 <div v-else class="space-y-2">
                     <div class="intel-subsection-title">
                         {{ t('bluesky.accounts.followersSection') }}
                     </div>
                     <p
-                        v-if="state.followers.length === 0"
+                        v-if="state.followers.items.length === 0"
                         class="text-xs text-muted-foreground"
                     >
                         {{ t('bluesky.accounts.emptyFollowers') }}
                     </p>
                     <BlueskyActorProfileCard
-                        v-for="follower in state.followers"
+                        v-for="follower in state.followers.items"
                         :key="`${actor.did}-follower-${follower.did}`"
                         :actor="follower"
                     />
-                    <div v-if="state.followersHasMore" class="pt-1">
+                    <div v-if="state.followers.hasMore" class="pt-1">
                         <button
                             type="button"
-                            :disabled="state.followersLoadingMore"
+                            :disabled="state.followers.loadingMore"
                             class="intel-expand-button"
-                            @click="loadActorFollowers(actor, true)"
+                            @click="state.followers.loadMore()"
                         >
                             {{
-                                state.followersLoadingMore
+                                state.followers.loadingMore
                                     ? t('bluesky.search.loadingMore')
                                     : t('bluesky.search.loadMore')
                             }}
@@ -158,43 +144,43 @@ const { t } = useI18n();
                 </div>
             </div>
 
-            <div v-if="state.followsOpen" class="intel-subsection">
+            <div v-if="state.follows.open" class="intel-subsection">
                 <p
-                    v-if="state.followsLoading"
+                    v-if="state.follows.loading"
                     class="text-xs text-muted-foreground"
                 >
                     {{ t('bluesky.engagement.loading') }}
                 </p>
                 <p
-                    v-else-if="state.followsError"
+                    v-else-if="state.follows.error"
                     class="text-xs break-words text-destructive"
                 >
-                    {{ state.followsError }}
+                    {{ state.follows.error }}
                 </p>
                 <div v-else class="space-y-2">
                     <div class="intel-subsection-title">
                         {{ t('bluesky.accounts.followsSection') }}
                     </div>
                     <p
-                        v-if="state.follows.length === 0"
+                        v-if="state.follows.items.length === 0"
                         class="text-xs text-muted-foreground"
                     >
                         {{ t('bluesky.accounts.emptyFollows') }}
                     </p>
                     <BlueskyActorProfileCard
-                        v-for="follow in state.follows"
+                        v-for="follow in state.follows.items"
                         :key="`${actor.did}-follow-${follow.did}`"
                         :actor="follow"
                     />
-                    <div v-if="state.followsHasMore" class="pt-1">
+                    <div v-if="state.follows.hasMore" class="pt-1">
                         <button
                             type="button"
-                            :disabled="state.followsLoadingMore"
+                            :disabled="state.follows.loadingMore"
                             class="intel-expand-button"
-                            @click="loadActorFollows(actor, true)"
+                            @click="state.follows.loadMore()"
                         >
                             {{
-                                state.followsLoadingMore
+                                state.follows.loadingMore
                                     ? t('bluesky.search.loadingMore')
                                     : t('bluesky.search.loadMore')
                             }}

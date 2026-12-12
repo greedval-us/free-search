@@ -5,11 +5,11 @@ namespace App\Modules\Bluesky\Parser;
 use App\Modules\Bluesky\Actions\Request\LoadPostLikesAction;
 use App\Modules\Bluesky\Actions\Request\LoadPostRepostsAction;
 use App\Modules\Bluesky\Actions\Request\LoadPostThreadAction;
-use App\Modules\Bluesky\DTO\Parser\BlueskyParserCollectedDataDTO;
 use App\Modules\Bluesky\DTO\Parser\BlueskyParserStateDTO;
 use App\Modules\Bluesky\Enums\BlueskyParserInteractionKind;
 use App\Modules\Bluesky\Enums\BlueskyParserStage;
 use App\Modules\Bluesky\Support\BlueskyModuleConfig;
+use App\Modules\ParserSupport\ParserRunProgress;
 use RuntimeException;
 
 final readonly class BlueskyInteractionCollector
@@ -32,7 +32,7 @@ final readonly class BlueskyInteractionCollector
         $postIndex = $cursor->interactionPostIndex();
         if ($postIndex >= $data->authoredCount()) {
             $state->setStage(BlueskyParserStage::Finishing);
-            $state->setProgress(95);
+            $state->setProgress(ParserRunProgress::FINISHING);
 
             return $state->toArray();
         }
@@ -87,7 +87,7 @@ final readonly class BlueskyInteractionCollector
             $cursor->setInteractionCursor(null);
         }
 
-        $state->setProgress($this->interactionProgress($data, $postIndex));
+        $state->setProgress(ParserRunProgress::towardsFinishing(75, $postIndex, $data->authoredCount()));
 
         return $state->toArray();
     }
@@ -125,7 +125,7 @@ final readonly class BlueskyInteractionCollector
             $cursor->setInteractionCursor(null);
         }
 
-        $state->setProgress($this->interactionProgress($data, $postIndex));
+        $state->setProgress(ParserRunProgress::towardsFinishing(75, $postIndex, $data->authoredCount()));
 
         return $state->toArray();
     }
@@ -163,11 +163,10 @@ final readonly class BlueskyInteractionCollector
         $cursor = $state->cursor();
 
         $cursor->resetInteraction($postIndex + 1);
-        $state->setProgress($this->interactionProgress($data, $postIndex + 1));
+        $state->setProgress(ParserRunProgress::towardsFinishing(75, $postIndex + 1, $data->authoredCount()));
 
         if (($postIndex + 1) >= $data->authoredCount()) {
             $state->setStage(BlueskyParserStage::Finishing);
-            $state->setProgress(95);
         }
 
         return $state->toArray();
@@ -218,16 +217,5 @@ final readonly class BlueskyInteractionCollector
         }
 
         return array_values(array_unique($frontier));
-    }
-
-    private function interactionProgress(BlueskyParserCollectedDataDTO $data, int $processedPosts): int
-    {
-        $total = $data->authoredCount();
-
-        if ($total <= 0) {
-            return 95;
-        }
-
-        return min(99, 75 + (int) floor((min($processedPosts, $total) / $total) * 24));
     }
 }

@@ -31,17 +31,8 @@ const {
     totalShown,
     clampLimit,
     formatDate,
-    ensureContextState,
-    ensureAccountDetailsState,
-    ensureHashtagDetailsState,
+    cards,
     runSearch,
-    toggleContext,
-    toggleAccountStatuses,
-    toggleAccountFollowers,
-    loadMoreAccountStatuses,
-    loadMoreAccountFollowers,
-    toggleHashtagStatuses,
-    loadMoreHashtagStatuses,
 } = useMastodonSearch(t, locale, page.props);
 
 const readRepeatBoolean = (value: string): boolean | null => {
@@ -354,16 +345,7 @@ onMounted(() => {
                 :loading="loading"
                 :total-shown="totalShown"
                 :format-date="formatDate"
-                :ensure-context-state="ensureContextState"
-                :ensure-account-details-state="ensureAccountDetailsState"
-                :ensure-hashtag-details-state="ensureHashtagDetailsState"
-                :toggle-context="toggleContext"
-                :toggle-account-statuses="toggleAccountStatuses"
-                :toggle-account-followers="toggleAccountFollowers"
-                :load-more-account-statuses="loadMoreAccountStatuses"
-                :load-more-account-followers="loadMoreAccountFollowers"
-                :toggle-hashtag-statuses="toggleHashtagStatuses"
-                :load-more-hashtag-statuses="loadMoreHashtagStatuses"
+                :cards="cards"
             />
         </template>
     </SearchTabLayout>

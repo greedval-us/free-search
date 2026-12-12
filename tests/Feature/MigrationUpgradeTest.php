@@ -101,7 +101,8 @@ class MigrationUpgradeTest extends TestCase
     {
         $this->assertSame([], DB::select('SHOW TABLES'), 'Use a newly created dedicated database. This test never wipes or rolls back an existing schema.');
         Http::preventStrayRequests();
-        Storage::fake('private');
+        // A separate suite can reset the default fake while the migrations run.
+        Storage::set('private', Storage::fake('migration-upgrade-private'));
         $this->travelTo(CarbonImmutable::parse('2026-10-10 12:00:00 UTC'));
         $fixture = json_decode(file_get_contents(base_path('tests/Fixtures/refactor-upgrade-baseline.json')), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('415d288ed13f7b8dee9b96dc98c798e3cee16116', $fixture['baseline']);
@@ -173,7 +174,7 @@ class MigrationUpgradeTest extends TestCase
         foreach ($before as $table => $rows) {
             $after = $this->rows($table);
             foreach ($after as &$row) {
-                unset($row['quota_receipt_id'], $row['source_request_count']);
+                unset($row['quota_receipt_id'], $row['source_request_count'], $row['history_summary']);
             }
             unset($row);
             $this->assertSame($rows, $after, 'Upgrade changed legacy fields in '.$table);
@@ -252,6 +253,7 @@ class MigrationUpgradeTest extends TestCase
         $store = app(YouTubeParserRunStore::class);
         $this->assertSame($checkpoint, $store->get(11, $job->runId));
         $this->assertSame(0, ParserRun::query()->where('run_id', $job->runId)->value('source_request_count'));
+        $this->assertNull(ParserRun::query()->where('run_id', $job->runId)->sole()->history_summary);
         $coordinator = app(ParserRunExecutionCoordinator::class);
         $advance = static function (array $state): array {
             app(ParserRunSourceRequestBudget::class)->charge();
@@ -263,6 +265,7 @@ class MigrationUpgradeTest extends TestCase
         $this->assertSame($checkpoint['data'], $after['data']);
         $this->assertSame($checkpoint['createdAt'], $after['createdAt']);
         $this->assertSame(4, $after['cursor']['checkpointVersion']);
+        $this->assertSame('legacy-video', ParserRun::query()->where('run_id', $job->runId)->sole()->history_summary['context']['videoId']);
         $this->assertSame(1, ParserRun::query()->where('run_id', $job->runId)->value('source_request_count'));
         $this->assertNull($coordinator->advance($store, 11, $job->runId, fn () => $this->fail('A stale old job must not collect.'), checkpointVersion: 3));
         $this->travel(3)->seconds();

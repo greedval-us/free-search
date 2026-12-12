@@ -20,6 +20,10 @@
 
 ## Architecture
 
+SEO-аудит собирает данные страницы в `SeoAuditContext`. Из них `SeoAuditSignalResolver` один раз определяет нарушения, по которым считаются штрафы и строятся рекомендации.
+
+В аналитике сайта `overview.recommendationImpact` показывает возможный прирост общей оценки. Для каждой рекомендации сервер отдельно убирает связанные с ней штрафы из расчёта и повторяет округление и ограничение итоговых баллов. Складывать эти значения нельзя. При отсутствии разбивки или положительного прироста интерфейс показывает рекомендацию без числа. Это сохраняет совместимость с ранее сформированными отчётами.
+
 `SiteIntelController` вызывает четыре Application Service interfaces. Implementations координируют узкие analyzers/calculators. Infrastructure clients реализуют DNS, SSL, HTTP, WHOIS и crawl fetch. `SiteIntelTargetGuard` и resolved target abstractions проверяют network target/redirect path. Result DTO формирует JSON/report data.
 
 Frontend: пять tabs/composables в `resources/js/pages/site-intel`; link graph использует Cytoscape. `SiteIntelReportsController` и `Application/Reports` управляют отдельными долговечными снимками, используя те же аналитические сервисы и HTML-шаблоны.

@@ -4,11 +4,15 @@ import { ChevronDown, CreditCard } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
 import { edit as billing } from '@/routes/billing';
-import type { AccountAccess } from '@/types/auth';
+import type { AccountAccess, FeatureAccess } from '@/types/auth';
 const props = defineProps<{ access: AccountAccess }>();
 const { t } = useI18n();
-const quotaLabel = (quota: { limit: number; remaining: number }): string => {
-    if (!quota || quota.limit === 0) {
+const quotaLabel = (quota: FeatureAccess): string => {
+    if (quota.unlimited) {
+        return t('dashboard.plan.unlimited');
+    }
+
+    if (quota.limit === 0) {
         return t('dashboard.plan.unavailable');
     }
 
@@ -21,8 +25,7 @@ const quotaGroups = computed(() => {
         Array<{
             key: string;
             capability: string;
-            limit: number;
-            remaining: number;
+            quota: FeatureAccess;
         }>
     > = {};
 
@@ -38,8 +41,7 @@ const quotaGroups = computed(() => {
         groups[module].push({
             key,
             capability,
-            limit: quota.limit,
-            remaining: quota.remaining,
+            quota,
         });
     }
 
@@ -113,7 +115,7 @@ const quotaCapabilityLabel = (capability: string): string => {
                                 {{ quotaCapabilityLabel(item.capability) }}
                             </dt>
                             <dd class="shrink-0 font-semibold">
-                                {{ quotaLabel(item) }}
+                                {{ quotaLabel(item.quota) }}
                             </dd>
                         </div>
                     </dl>

@@ -4,17 +4,109 @@ declare(strict_types=1);
 
 namespace Tests\Feature\MoonShine;
 
+use App\Models\FailedJob;
+use App\Models\QueueJob;
 use App\Models\User;
 use App\MoonShine\Support\AdminControlAnalyticsService;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\Factory;
+use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 final class AdminControlAnalyticsServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set([
+            'queue.default' => 'database',
+            'queue.connections.database.connection' => null,
+            'queue.connections.database.table' => 'jobs',
+            'queue.failed.driver' => 'database-uuids',
+            'admin_panel.dashboard.queue_paths' => [],
+        ]);
+    }
+
+    public function test_shared_sql_storage_and_redis_queue_aliases_are_counted_only_once(): void
+    {
+        config()->set([
+            'admin_panel.dashboard.queue_paths' => ['site_intel_reports.queue', 'telegram_tracking.queue', 'news_media_reports.queue'],
+            'site_intel_reports.queue.connection' => 'site-intel-reports-database',
+            'queue.connections.site-intel-reports-database.connection' => config('database.default'),
+            'queue.connections.site-intel-reports-database.table' => 'jobs',
+            'telegram_tracking.queue.connection' => 'redis',
+            'telegram_tracking.queue.name' => 'shared',
+            'news_media_reports.queue.connection' => 'news-media-reports-redis',
+            'news_media_reports.queue.name' => 'shared',
+        ]);
+        DB::table('jobs')->insert([
+            'queue' => 'default', 'payload' => '{}', 'attempts' => 0,
+            'available_at' => now()->timestamp, 'created_at' => now()->timestamp,
+        ]);
+        $queue = Mockery::mock(Queue::class);
+        $queue->shouldReceive('size')->once()->with('shared')->andReturn(9);
+        $queue->shouldReceive('pendingSize')->once()->with('shared')->andReturn(5);
+        $queue->shouldReceive('reservedSize')->once()->with('shared')->andReturn(2);
+        $this->mock(Factory::class)->shouldReceive('connection')->once()->with('redis')->andReturn($queue);
+
+        $snapshot = app(AdminControlAnalyticsService::class)->snapshot();
+        $this->assertSame(10, $snapshot['queue_jobs_total']);
+        $this->assertSame(6, $snapshot['queue_jobs_ready']);
+        $this->assertSame(2, $snapshot['queue_jobs_in_progress']);
+    }
+
+    public function test_admin_sql_resources_use_the_configured_database_and_tables(): void
+    {
+        config()->set([
+            'queue.connections.database.connection' => 'operations',
+            'queue.connections.database.table' => 'custom_jobs',
+            'queue.failed.database' => 'archive',
+            'queue.failed.table' => 'custom_failures',
+        ]);
+
+        $this->assertSame('custom_jobs', (new QueueJob)->getTable());
+        $this->assertSame('operations', (new QueueJob)->getConnectionName());
+        $this->assertSame('custom_failures', (new FailedJob)->getTable());
+        $this->assertSame('archive', (new FailedJob)->getConnectionName());
+    }
+
+    public function test_inaccessible_backend_does_not_masquerade_as_an_empty_queue(): void
+    {
+        config()->set('queue.default', 'redis');
+        $this->mock(Factory::class)->shouldReceive('connection')->once()->with('redis')
+            ->andThrow(new RuntimeException('unavailable'));
+
+        $analytics = app(AdminControlAnalyticsService::class);
+        $snapshot = $analytics->snapshot();
+        $this->assertNull($snapshot['queue_jobs_total']);
+        $this->assertNull($snapshot['queue_jobs_ready']);
+        $this->assertNull($snapshot['queue_jobs_in_progress']);
+        $this->assertSame(0, $snapshot['failed_jobs_24h']);
+        $this->assertSame('warning', $analytics->healthStatus($snapshot));
+        $this->assertStringContainsString(__('admin_dashboard.visual.unavailable'), view(
+            'moonshine.dashboard.control-overview', compact('snapshot'),
+        )->render());
+    }
+
+    public function test_unsupported_backends_report_unknown_instead_of_querying_stale_sql_data(): void
+    {
+        config()->set(['queue.default' => 'sync', 'queue.failed.driver' => 'null']);
+        $this->mock(Factory::class)->shouldNotReceive('connection');
+        $analytics = app(AdminControlAnalyticsService::class);
+        $snapshot = $analytics->snapshot();
+        $this->assertNull($snapshot['queue_jobs_ready']);
+        $this->assertNull($snapshot['failed_jobs_total']);
+        $this->assertNull($snapshot['failed_jobs_24h']);
+        $this->assertSame('warning', $analytics->healthStatus($snapshot));
+    }
 
     public function test_empty_snapshot_has_integer_counts_and_a_float_average(): void
     {

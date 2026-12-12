@@ -2,10 +2,12 @@
 
 namespace Tests\Unit;
 
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditContext;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditCrawlBudgetAnalyzer;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditRecommendationBuilder;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditScoreCalculator;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditScoringProfilePolicy;
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditSignalResolver;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditTechnicalThresholds;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\TestCase;
@@ -71,9 +73,9 @@ final class SiteIntelCrawlBudgetTest extends TestCase
             'pagination' => [], 'soft404' => [], 'quality' => [], 'international' => [],
             'crawlBudget' => $budget, 'profile' => [], 'crawl' => [], 'sitemapAudit' => [],
         ];
-        $thresholds = new SeoAuditTechnicalThresholds;
-        $score = (new SeoAuditScoreCalculator($thresholds, new SeoAuditScoringProfilePolicy))->calculate(...$input);
-        $items = (new SeoAuditRecommendationBuilder($thresholds))->build(...$input);
+        $findings = (new SeoAuditSignalResolver(new SeoAuditTechnicalThresholds))->resolve(new SeoAuditContext(...$input));
+        $score = (new SeoAuditScoreCalculator(new SeoAuditScoringProfilePolicy))->calculate($findings, 'generic');
+        $items = (new SeoAuditRecommendationBuilder)->build($findings);
 
         $this->assertSame($value, $score['value']);
         $this->assertSame($signals, $score['signals']);

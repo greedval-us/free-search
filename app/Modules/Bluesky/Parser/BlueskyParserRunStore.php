@@ -8,6 +8,8 @@ use App\Modules\ParserSupport\JsonRunStore;
 
 final class BlueskyParserRunStore extends JsonRunStore
 {
+    protected const HISTORY_FIELDS = ['actor'];
+
     protected function moduleKey(): string
     {
         return 'bluesky';

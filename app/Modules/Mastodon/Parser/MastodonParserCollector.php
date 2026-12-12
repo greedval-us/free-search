@@ -8,6 +8,7 @@ use App\Modules\Mastodon\Enums\MastodonParserStage;
 use App\Modules\Mastodon\Presenters\MastodonAccountPresenter;
 use App\Modules\Mastodon\Presenters\MastodonStatusPresenter;
 use App\Modules\ParserSupport\Contracts\ParserRunCollectorInterface;
+use App\Modules\ParserSupport\ParserRunProgress;
 use RuntimeException;
 
 final class MastodonParserCollector implements ParserRunCollectorInterface
@@ -119,7 +120,7 @@ final class MastodonParserCollector implements ParserRunCollectorInterface
                     ? MastodonParserStage::Comments
                     : MastodonParserStage::Finishing
             );
-            $state->setProgress(count($cursor->commentStatusIds()) > 0 ? 75 : 95);
+            $state->setProgress(count($cursor->commentStatusIds()) > 0 ? 75 : ParserRunProgress::FINISHING);
         }
 
         return $state->toArray();
@@ -138,7 +139,7 @@ final class MastodonParserCollector implements ParserRunCollectorInterface
         $statusIndex = $cursor->commentStatusIndex();
         if ($statusIndex >= count($commentStatusIds)) {
             $state->setStage(MastodonParserStage::Finishing);
-            $state->setProgress(95);
+            $state->setProgress(ParserRunProgress::FINISHING);
 
             return $state->toArray();
         }
@@ -159,13 +160,11 @@ final class MastodonParserCollector implements ParserRunCollectorInterface
             $data->appendComment($rootStatusId, $this->statusPresenter->present($item));
         }
 
-        $processedRoots = min($cursor->incrementCommentStatusIndex(), count($commentStatusIds));
-        $totalRoots = max(1, count($commentStatusIds));
-        $state->setProgress(min(99, 75 + (int) floor(($processedRoots / $totalRoots) * 24)));
+        $processedRoots = $cursor->incrementCommentStatusIndex();
+        $state->setProgress(ParserRunProgress::towardsFinishing(75, $processedRoots, count($commentStatusIds)));
 
         if ($processedRoots >= count($commentStatusIds)) {
             $state->setStage(MastodonParserStage::Finishing);
-            $state->setProgress(95);
         }
 
         return $state->toArray();

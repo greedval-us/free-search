@@ -3,23 +3,25 @@
 namespace Tests\Feature;
 
 use App\Exceptions\Public\ExternalServiceRequestException;
+use App\Models\BlueskyAnalyticsSchedule;
 use App\Models\TelegramAnalyticsReport;
 use App\Models\TelegramAnalyticsSchedule;
 use App\Models\User;
 use App\Modules\Telegram\Analytics\Contracts\TelegramAnalyticsApplicationServiceInterface;
 use App\Modules\Telegram\Analytics\Reports\AnalyticsReportException;
 use App\Modules\Telegram\Analytics\Reports\AnalyticsReportGenerator;
-use App\Modules\Telegram\Analytics\Reports\AnalyticsReportPeriod;
 use App\Modules\Telegram\Analytics\Reports\AnalyticsReportScheduler;
 use App\Modules\Telegram\Analytics\Reports\AnalyticsReportScheduleService;
 use App\Modules\Telegram\Analytics\Reports\Events\AnalyticsReportCompleted;
 use App\Modules\Telegram\Analytics\Reports\Jobs\GenerateAnalyticsReport;
 use App\Modules\Telegram\DTO\Result\AnalyticsSummaryResultDTO;
+use App\Support\Reports\Scheduling\AnalyticsReportPeriod;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use InvalidArgumentException;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -38,6 +40,13 @@ class TelegramAnalyticsReportsTest extends TestCase
         config()->set('telegram_analytics_reports.queue.connection', 'database');
         config()->set('access.plans.free', [...config('access.plans.free'), 'telegram.analytics' => 100]);
         Http::preventStrayRequests();
+    }
+
+    public function test_scheduler_cannot_create_reports_for_another_module(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        app(AnalyticsReportScheduler::class)->createOccurrence(new BlueskyAnalyticsSchedule, CarbonImmutable::now());
     }
 
     public static function intervals(): array

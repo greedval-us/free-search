@@ -3,6 +3,7 @@ export {};
 declare global {
     interface Window {
         __OSINT_FRONTEND_CONFIG__?: {
+            quotaPaths?: string[];
             apiRetry?: {
                 default?: {
                     attempts?: number;

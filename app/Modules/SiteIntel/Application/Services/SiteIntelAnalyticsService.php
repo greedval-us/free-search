@@ -54,7 +54,7 @@ final class SiteIntelAnalyticsService implements SiteIntelAnalyticsServiceInterf
                 $riskSignals,
                 $strengthSignals,
                 $recommendations,
-            ),
+            ) + ['recommendationImpact' => $this->scoreCalculator->impact($siteHealth, $domainLite, $recommendations)],
             'siteHealth' => $siteHealth,
             'domainLite' => $domainLite,
         ]);

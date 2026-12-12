@@ -7,15 +7,16 @@ use App\Models\User;
 use App\Modules\TelegramBot\Infrastructure\Artifacts\TemporaryDocuments;
 use App\Modules\TelegramBot\Support\BotConfig;
 use App\Services\Access\SiteIntelReportAccess;
+use App\Support\Reports\ReportsConfig;
 use App\Support\Reports\SavedReportRenderer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 final readonly class SiteIntelReportArtifactProvider extends SavedReportArtifactProvider
 {
-    public function __construct(BotConfig $config, TemporaryDocuments $files, SavedReportRenderer $renderer, private SiteIntelReportAccess $access)
+    public function __construct(BotConfig $config, TemporaryDocuments $files, SavedReportRenderer $renderer, ReportsConfig $reportsConfig, private SiteIntelReportAccess $access)
     {
-        parent::__construct($config, $files, $renderer);
+        parent::__construct($config, $files, $renderer, $reportsConfig);
     }
 
     public function key(): string
@@ -56,13 +57,13 @@ final readonly class SiteIntelReportArtifactProvider extends SavedReportArtifact
     protected function label(Model $report): string
     {
         return $report->target_url.' / '.__('site_intel_reports.report.'.$report->report_type).' / '
-            .$report->completed_at?->setTimezone($this->timezone($report))->format('d.m.Y H:i');
+            .$report->completed_at?->setTimezone($this->timezone($report))->format($this->reportsConfig->generatedAtFormat());
     }
 
     protected function viewData(Model $report): array
     {
         return ['report' => $report->data, 'generatedAt' => $report->completed_at?->setTimezone(
             $report->data['reportSchedule']['timezone'] ?? $this->timezone($report)
-        )->format('d.m.Y H:i')];
+        )->format($this->reportsConfig->generatedAtFormat())];
     }
 }

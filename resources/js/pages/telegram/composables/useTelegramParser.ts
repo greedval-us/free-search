@@ -25,6 +25,7 @@ export const useTelegramParser = (
         routes: ParserRoutes,
         initialStage: 'messages',
         requestErrorMessage: () => t('telegram.parser.errors.failed'),
+        stopErrorMessage: () => t('parser.actions.stopFailed'),
     });
 
     const keywordActive = computed(() => form.keyword.trim().length > 0);
@@ -72,6 +73,7 @@ export const useTelegramParser = (
         form,
         settingsCollapsed,
         loading: parser.loading,
+        stopping: parser.stopping,
         error: parser.error,
         runId: parser.runId,
         progress: parser.progress,

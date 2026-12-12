@@ -1,23 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from '@/composables/useI18n';
-import type {
-    BlueskyInteractionState,
-    BlueskyPost,
-    BlueskyThreadState,
-} from '../types';
+import type { BlueskyCards } from '../composables/searchCards';
+import type { BlueskyPost } from '../types';
 import BlueskyInteractionPanel from './BlueskyInteractionPanel.vue';
+import BlueskyThreadList from './BlueskyThreadList.vue';
 
 defineProps<{
     post: BlueskyPost;
     formatDate: (value: string) => string;
-    likesState: BlueskyInteractionState;
-    repostsState: BlueskyInteractionState;
-    threadState: BlueskyThreadState;
-    toggleLikes: (post: BlueskyPost) => void | Promise<void>;
-    toggleReposts: (post: BlueskyPost) => void | Promise<void>;
-    toggleThread: (post: BlueskyPost) => void | Promise<void>;
-    loadLikes: (post: BlueskyPost, append?: boolean) => void | Promise<void>;
-    loadReposts: (post: BlueskyPost, append?: boolean) => void | Promise<void>;
+    details: ReturnType<BlueskyCards['post']>;
 }>();
 
 const { t } = useI18n();
@@ -259,10 +250,10 @@ const mediaPreviewUrl = (post: BlueskyPost): string => {
             <button
                 type="button"
                 class="intel-action"
-                @click="toggleLikes(post)"
+                @click="details.likes.toggle()"
             >
                 {{
-                    likesState.open
+                    details.likes.open
                         ? t('bluesky.engagement.hideLikes')
                         : `${t('bluesky.engagement.showLikes')} (${post.likeCount})`
                 }}
@@ -270,10 +261,10 @@ const mediaPreviewUrl = (post: BlueskyPost): string => {
             <button
                 type="button"
                 class="intel-action"
-                @click="toggleReposts(post)"
+                @click="details.reposts.toggle()"
             >
                 {{
-                    repostsState.open
+                    details.reposts.open
                         ? t('bluesky.engagement.hideReposts')
                         : `${t('bluesky.engagement.showReposts')} (${post.repostCount})`
                 }}
@@ -281,10 +272,10 @@ const mediaPreviewUrl = (post: BlueskyPost): string => {
             <button
                 type="button"
                 class="intel-action"
-                @click="toggleThread(post)"
+                @click="details.thread.toggle()"
             >
                 {{
-                    threadState.open
+                    details.thread.open
                         ? t('bluesky.engagement.hideThread')
                         : `${t('bluesky.engagement.showThread')} (${post.replyCount})`
                 }}
@@ -301,147 +292,58 @@ const mediaPreviewUrl = (post: BlueskyPost): string => {
         </div>
 
         <BlueskyInteractionPanel
-            v-if="likesState.open"
+            v-if="details.likes.open"
             :title="t('bluesky.engagement.likes')"
             :empty-text="t('bluesky.engagement.emptyLikes')"
             :post="post"
-            :state="likesState"
+            :state="details.likes"
             :format-date="formatDate"
-            :load-more="loadLikes"
         />
 
         <BlueskyInteractionPanel
-            v-if="repostsState.open"
+            v-if="details.reposts.open"
             :title="t('bluesky.engagement.reposts')"
             :empty-text="t('bluesky.engagement.emptyReposts')"
             :post="post"
-            :state="repostsState"
+            :state="details.reposts"
             :format-date="formatDate"
-            :load-more="loadReposts"
         />
 
-        <div v-if="threadState.open" class="intel-subsection mt-3">
+        <div v-if="details.thread.open" class="intel-subsection mt-3">
             <p class="mb-2 text-xs font-medium">
                 {{ t('bluesky.engagement.thread') }}
             </p>
-            <p v-if="threadState.loading" class="text-xs text-muted-foreground">
+            <p
+                v-if="details.thread.loading"
+                class="text-xs text-muted-foreground"
+            >
                 {{ t('bluesky.engagement.loading') }}
             </p>
             <p
-                v-else-if="threadState.error"
+                v-else-if="details.thread.error"
                 class="text-xs break-words text-destructive"
             >
-                {{ threadState.error }}
+                {{ details.thread.error }}
             </p>
-            <div v-else class="space-y-3 text-xs">
-                <div v-if="threadState.ancestors.length > 0">
+            <div v-else-if="details.thread.data" class="space-y-3 text-xs">
+                <div v-if="details.thread.data.ancestors.length > 0">
                     <p class="mb-2 font-medium text-muted-foreground">
                         {{ t('bluesky.engagement.ancestors') }}
                     </p>
-                    <div class="space-y-2">
-                        <div
-                            v-for="ancestor in threadState.ancestors"
-                            :key="ancestor.id"
-                            class="intel-list-card"
-                        >
-                            <div class="mb-1 flex flex-wrap items-center gap-2">
-                                <a
-                                    :href="ancestor.author.url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="font-medium text-primary hover:underline"
-                                >
-                                    {{
-                                        ancestor.author.displayName ||
-                                        ancestor.author.handle
-                                    }}
-                                </a>
-                                <span class="text-muted-foreground">
-                                    @{{ ancestor.author.handle }}
-                                </span>
-                            </div>
-                            <p>
-                                {{
-                                    ancestor.text || t('bluesky.search.noText')
-                                }}
-                            </p>
-                        </div>
-                    </div>
+                    <BlueskyThreadList :items="details.thread.data.ancestors" />
                 </div>
 
-                <div v-if="threadState.replies.length > 0">
+                <div v-if="details.thread.data.replies.length > 0">
                     <p class="mb-2 font-medium text-muted-foreground">
                         {{ t('bluesky.engagement.replies') }}
                     </p>
-                    <div class="space-y-2">
-                        <div
-                            v-for="reply in threadState.replies"
-                            :key="reply.id"
-                            class="intel-list-card"
-                        >
-                            <div class="mb-1 flex flex-wrap items-center gap-2">
-                                <a
-                                    :href="reply.author.url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="font-medium text-primary hover:underline"
-                                >
-                                    {{
-                                        reply.author.displayName ||
-                                        reply.author.handle
-                                    }}
-                                </a>
-                                <span class="text-muted-foreground">
-                                    @{{ reply.author.handle }}
-                                </span>
-                            </div>
-                            <p>
-                                {{ reply.text || t('bluesky.search.noText') }}
-                            </p>
-
-                            <div
-                                v-if="reply.replies.length > 0"
-                                class="mt-2 space-y-2 border-l border-border/70 pl-3"
-                            >
-                                <div
-                                    v-for="child in reply.replies"
-                                    :key="child.id"
-                                    class="intel-list-card"
-                                >
-                                    <div
-                                        class="mb-1 flex flex-wrap items-center gap-2"
-                                    >
-                                        <a
-                                            :href="child.author.url"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="font-medium text-primary hover:underline"
-                                        >
-                                            {{
-                                                child.author.displayName ||
-                                                child.author.handle
-                                            }}
-                                        </a>
-                                        <span class="text-muted-foreground">
-                                            @{{ child.author.handle }}
-                                        </span>
-                                    </div>
-                                    <p>
-                                        {{
-                                            child.text ||
-                                            t('bluesky.search.noText')
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <BlueskyThreadList :items="details.thread.data.replies" />
                 </div>
 
                 <p
                     v-if="
-                        threadState.ancestors.length === 0 &&
-                        threadState.replies.length === 0
+                        details.thread.data.ancestors.length === 0 &&
+                        details.thread.data.replies.length === 0
                     "
                     class="text-muted-foreground"
                 >

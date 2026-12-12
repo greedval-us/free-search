@@ -10,6 +10,8 @@ Telegram module работает через MadelineProto user session. Search �
 
 Frontend: `resources/js/pages/Telegram.vue`, `pages/telegram/tabs/*`, composables `useTelegramSearch`, `useTelegramAnalytics`, `useTelegramParser`.
 
+`TelegramPublicResponseMapper` проверяет ответы с сообщениями и комментариями, отбирает публичные поля канала и удаляет служебные идентификаторы из вложенных данных. Гостевой просмотр участников через общую сессию остаётся отключённым.
+
 Вкладка **Отчёты** сохраняет расписания аналитики по нескольким группам: каждый день, каждые 3/7 дней или ежемесячно. История HTML/JSON доступна на сайте; готовые отчёты могут автоматически отправляться привязанному боту. Настройка очереди, периоды и права описаны в [отчётах по расписанию](telegram-analytics-reports.md).
 
 ## Route groups
@@ -27,6 +29,8 @@ Frontend: `resources/js/pages/Telegram.vue`, `pages/telegram/tabs/*`, composable
 Повтор сохранённого запроса комментариев открывает ветку по `chatUsername` и `postId` с первой страницы ответов, даже если самого поста уже нет на первой странице канала. Для следующей страницы сохраняются канал и лимит исходного запроса. Кнопка «Найти» возвращает к поиску сообщений. Ссылки в старых записях пересобираются из сохранённых параметров, если в них есть `postId`.
 
 ## Configuration
+
+`OSINT_TELEGRAM_ANALYTICS_TOP_POSTS_LIMIT` ограничивает число публикаций в рейтинге, по умолчанию пять. `TelegramAnalyticsTopPosts` хранит только текущих лидеров. При равном балле после округления до сотых сохраняется исходный порядок сообщений. Общие показатели, распределения, временной ряд, воронка и оценка подозрительной активности по-прежнему используют всю выборку.
 
 Обязательны `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` и хотя бы одна valid session. `MADELINEPROTO_SESSION_PATH`, `MADELINEPROTO_LOG_PATH` и `OSINT_TELEGRAM_*` управляют storage/limits/analytics. Session pool автоматически round-robin распределяет requests по `session*.madeline`. См. [Telegram sessions](../operations/telegram-session.md).
 

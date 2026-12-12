@@ -3,10 +3,14 @@
 namespace Tests\Unit;
 
 use App\Modules\SiteIntel\Application\Services\DomainLite\DomainLiteRiskScoreCalculator;
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditContext;
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditRecommendationBuilder;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditScoreCalculator;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditScoringProfilePolicy;
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditSignalResolver;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditTechnicalThresholds;
 use App\Modules\SiteIntel\Application\Services\SiteHealth\SiteHealthScoreCalculator;
+use App\Modules\SiteIntel\Application\Services\SiteIntelAnalytics\SiteIntelAnalyticsScoreCalculator;
 use Carbon\Carbon;
 use PHPUnit\Framework\TestCase;
 
@@ -76,14 +80,31 @@ class SiteIntelScoringTest extends TestCase
         ], $result['signals']);
     }
 
+    public function test_recommendation_impact_uses_the_actual_penalties_and_caps(): void
+    {
+        Carbon::setTestNow('2026-09-07 12:00:00');
+        $calculator = new SiteIntelAnalyticsScoreCalculator;
+        $health = ['score' => (new SiteHealthScoreCalculator)->calculate(
+            ['a' => ['203.0.113.10']], ['finalStatus' => 200, 'finalUrl' => 'http://example.org'], [], []
+        )];
+        $dns = ['a' => ['203.0.113.10'], 'ns' => ['ns'], 'mx' => ['mail'], 'dnssec' => ['enabled' => true]];
+        foreach ([-1 => 20, 15 => 10, 60 => 5] as $days => $delta) {
+            $domain = ['risk' => (new DomainLiteRiskScoreCalculator)->calculate($dns, [
+                'available' => true, 'expiresAt' => Carbon::now()->addDays($days)->toIso8601String(),
+            ])];
+            $this->assertSame(['renew_domain_early' => $delta, 'enforce_https' => 10], $calculator->impact(
+                $health, $domain, ['renew_domain_early', 'enforce_https', 'unknown']
+            ));
+        }
+
+        $capped = ['risk' => (new DomainLiteRiskScoreCalculator)->calculate([], ['expiresAt' => '2026-09-01'])];
+        $this->assertSame(['renew_domain_early' => 9], $calculator->impact($health, $capped, ['renew_domain_early']));
+        $this->assertSame([], $calculator->impact(['score' => ['value' => 30]], [], ['enforce_https']));
+    }
+
     public function test_seo_score_preserves_profile_weighting_and_bonus(): void
     {
-        $calculator = new SeoAuditScoreCalculator(
-            new SeoAuditTechnicalThresholds,
-            new SeoAuditScoringProfilePolicy,
-        );
-
-        $result = $calculator->calculate(
+        $context = new SeoAuditContext(
             meta: ['titleLength' => 0, 'descriptionLength' => 100],
             headings: ['h1' => 1],
             indexability: ['indexable' => true],
@@ -111,13 +132,20 @@ class SiteIntelScoringTest extends TestCase
             crawl: [
                 'duplicates' => ['titles' => []],
                 'canonicalAudit' => ['missing' => []],
-                'hreflangAudit' => ['duplicateLangTags' => []],
+                'hreflangAudit' => ['duplicateLangTags' => [], 'pagesWithoutSelfReference' => ['/en']],
             ],
             sitemapAudit: ['non200' => []],
         );
 
+        $signals = (new SeoAuditSignalResolver(new SeoAuditTechnicalThresholds))->resolve($context);
+        $result = (new SeoAuditScoreCalculator(new SeoAuditScoringProfilePolicy))->calculate($signals, $context->profile['key']);
+
         $this->assertSame(82, $result['value']);
         $this->assertSame('high', $result['level']);
         $this->assertContains('render_blocking_resources', $result['signals']);
+        $this->assertNotContains('hreflang_missing_self_reference', $result['signals']);
+        $recommendations = (new SeoAuditRecommendationBuilder)->build($signals);
+        $this->assertContains('fix_hreflang_self_reference', array_column($recommendations, 'key'));
+        $this->assertSame('improve_title_length', $recommendations[0]['key']);
     }
 }

@@ -6,11 +6,11 @@ use App\Models\User;
 use App\Models\UserSubscription;
 use App\Notifications\SystemDatabaseNotification;
 use Carbon\CarbonInterface;
-use Illuminate\Notifications\DatabaseNotification;
-use Illuminate\Support\Collection;
 
 final class UserNotificationService
 {
+    public function __construct(private readonly NotificationHistory $history) {}
+
     public function sendWelcome(User $user): void
     {
         $this->sendUniqueWithinWindow(
@@ -19,10 +19,10 @@ final class UserNotificationService
             payload: [
                 'title_key' => 'systemNotifications.welcome.title',
                 'body_key' => 'systemNotifications.welcome.body',
-                'url' => '/dashboard',
+                'url' => route('dashboard', absolute: false),
                 'kind' => 'welcome',
             ],
-            hours: 24 * 30,
+            hours: config('notifications.history_hours.welcome'),
         );
     }
 
@@ -32,7 +32,7 @@ final class UserNotificationService
         string $userAgent,
         CarbonInterface $occurredAt,
     ): void {
-        $isNewIp = $this->isNewLoginIp($user, $ip);
+        $isNewIp = ! $this->history->hasLoginIp($user, $ip);
 
         $this->sendLoginGreeting($user, $ip, $userAgent, $occurredAt);
 
@@ -57,7 +57,7 @@ final class UserNotificationService
                     'date' => $occurredAt->format('d.m.Y H:i'),
                     'ip' => $ip,
                 ],
-                'url' => '/dashboard',
+                'url' => route('dashboard', absolute: false),
                 'kind' => 'security',
                 'meta' => [
                     'event' => 'login',
@@ -66,7 +66,7 @@ final class UserNotificationService
                     'occurred_at' => $occurredAt->toIso8601String(),
                 ],
             ],
-            hours: 24,
+            hours: config('notifications.history_hours.login_greeting'),
         );
     }
 
@@ -86,7 +86,7 @@ final class UserNotificationService
                     'ip' => $ip,
                     'date' => $occurredAt->format('d.m.Y H:i'),
                 ],
-                'url' => '/settings/security',
+                'url' => route('security.edit', absolute: false),
                 'kind' => 'security',
                 'meta' => [
                     'event' => 'login',
@@ -95,7 +95,7 @@ final class UserNotificationService
                     'occurred_at' => $occurredAt->toIso8601String(),
                 ],
             ],
-            hours: 24 * 365,
+            hours: config('notifications.history_hours.login_ip'),
         );
     }
 
@@ -130,7 +130,7 @@ final class UserNotificationService
                     'plan' => $plan,
                     'date' => $endsAt->format('d.m.Y H:i'),
                 ],
-                'url' => '/settings/billing',
+                'url' => route('billing.edit', absolute: false),
                 'kind' => 'billing',
                 'meta' => [
                     'subscription_id' => $subscription->getKey(),
@@ -139,7 +139,7 @@ final class UserNotificationService
                     'renewed' => $renewed,
                 ],
             ],
-            hours: 24 * 30,
+            hours: config('notifications.history_hours.subscription_activated'),
         );
     }
 
@@ -161,7 +161,7 @@ final class UserNotificationService
                 'body_params' => [
                     'ipSuffix' => $ip !== null ? " (IP: {$ip})" : '',
                 ],
-                'url' => '/settings/security',
+                'url' => route('security.edit', absolute: false),
                 'kind' => 'security',
                 'meta' => [
                     'source' => $source,
@@ -169,7 +169,7 @@ final class UserNotificationService
                     'changed_at' => now()->toIso8601String(),
                 ],
             ],
-            hours: 1,
+            hours: config('notifications.history_hours.password_changed'),
         );
     }
 
@@ -192,7 +192,7 @@ final class UserNotificationService
             'title_key' => 'systemNotifications.'.$key.'.title',
             'body_key' => 'systemNotifications.'.$key.'.body',
             'body_params' => ['telegramId' => $telegramId],
-            'url' => '/settings/telegram',
+            'url' => route('telegram-bot.settings', absolute: false),
             'kind' => 'security',
             'meta' => [
                 'event' => $linked ? 'telegram_bot_linked' : 'telegram_bot_unlinked',
@@ -223,7 +223,7 @@ final class UserNotificationService
                     'plan' => $plan,
                     'date' => $endsAt->format('d.m.Y H:i'),
                 ],
-                'url' => '/settings/billing',
+                'url' => route('billing.edit', absolute: false),
                 'kind' => 'billing',
                 'meta' => [
                     'subscription_id' => $subscription->getKey(),
@@ -231,7 +231,7 @@ final class UserNotificationService
                     'ends_at' => $endsAt->toIso8601String(),
                 ],
             ],
-            hours: 48,
+            hours: config('notifications.history_hours.subscription_expiring'),
         );
     }
 
@@ -244,7 +244,7 @@ final class UserNotificationService
         array $payload,
         int $hours,
     ): void {
-        if ($this->hasRecentFingerprint($user, $fingerprint, $hours)) {
+        if ($this->history->hasFingerprint($user, $fingerprint, $hours)) {
             return;
         }
 
@@ -252,61 +252,5 @@ final class UserNotificationService
             ...$payload,
             'fingerprint' => $fingerprint,
         ]));
-    }
-
-    private function hasRecentFingerprint(User $user, string $fingerprint, int $hours): bool
-    {
-        return $this->recentNotifications($user, $hours)
-            ->contains(fn (DatabaseNotification $notification): bool => $this->notificationFingerprint($notification) === $fingerprint);
-    }
-
-    private function isNewLoginIp(User $user, string $ip): bool
-    {
-        return ! $this->recentNotifications($user, 24 * 365)
-            ->contains(function (DatabaseNotification $notification) use ($ip): bool {
-                $data = $notification->data;
-
-                if (! is_array($data)) {
-                    return false;
-                }
-
-                if (($data['kind'] ?? null) !== 'security') {
-                    return false;
-                }
-
-                $meta = $data['meta'] ?? null;
-
-                if (! is_array($meta) || ($meta['ip'] ?? null) !== $ip) {
-                    return false;
-                }
-
-                if (($meta['event'] ?? null) === 'login') {
-                    return true;
-                }
-
-                $fingerprint = $this->notificationFingerprint($notification);
-
-                return is_string($fingerprint)
-                    && (str_starts_with($fingerprint, 'login:')
-                        || str_starts_with($fingerprint, 'login-new-ip:'));
-            });
-    }
-
-    /**
-     * @return Collection<int, DatabaseNotification>
-     */
-    private function recentNotifications(User $user, int $hours): Collection
-    {
-        return $user->notifications()
-            ->where('created_at', '>=', now()->subHours($hours))
-            ->latest()
-            ->get();
-    }
-
-    private function notificationFingerprint(DatabaseNotification $notification): ?string
-    {
-        $data = $notification->data;
-
-        return is_array($data) ? ($data['fingerprint'] ?? null) : null;
     }
 }

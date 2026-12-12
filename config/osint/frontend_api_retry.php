@@ -19,49 +19,6 @@ return [
             ],
         ],
         [
-            'path' => '/telegram/parser/start',
-            'methods' => ['POST'],
-            'policy' => [
-                'attempts' => 0,
-                'retry_on_network_error' => false,
-            ],
-        ],
-        [
-            'path' => '/telegram/parser/stop/',
-            'methods' => ['POST'],
-            'policy' => [
-                'attempts' => 0,
-                'retry_on_network_error' => false,
-            ],
-        ],
-        [
-            'path' => '/telegram/analytics/summary',
-            'methods' => ['GET'],
-            'policy' => [
-                'attempts' => (int) env('OSINT_FRONTEND_RETRY_TG_ANALYTICS_ATTEMPTS', 3),
-                'base_delay_ms' => (int) env('OSINT_FRONTEND_RETRY_TG_ANALYTICS_BASE_DELAY_MS', 180),
-                'max_delay_ms' => (int) env('OSINT_FRONTEND_RETRY_TG_ANALYTICS_MAX_DELAY_MS', 1200),
-            ],
-        ],
-        [
-            'path' => '/site-intel/seo-audit',
-            'methods' => ['GET'],
-            'policy' => [
-                'attempts' => (int) env('OSINT_FRONTEND_RETRY_SEO_AUDIT_ATTEMPTS', 1),
-                'base_delay_ms' => (int) env('OSINT_FRONTEND_RETRY_SEO_AUDIT_BASE_DELAY_MS', 300),
-                'max_delay_ms' => (int) env('OSINT_FRONTEND_RETRY_SEO_AUDIT_MAX_DELAY_MS', 1200),
-            ],
-        ],
-        [
-            'path' => '/site-intel/analytics',
-            'methods' => ['GET'],
-            'policy' => [
-                'attempts' => (int) env('OSINT_FRONTEND_RETRY_SITE_ANALYTICS_ATTEMPTS', 2),
-                'base_delay_ms' => (int) env('OSINT_FRONTEND_RETRY_SITE_ANALYTICS_BASE_DELAY_MS', 250),
-                'max_delay_ms' => (int) env('OSINT_FRONTEND_RETRY_SITE_ANALYTICS_MAX_DELAY_MS', 1200),
-            ],
-        ],
-        [
             'path' => '/site-intel/site-health',
             'methods' => ['GET'],
             'policy' => [

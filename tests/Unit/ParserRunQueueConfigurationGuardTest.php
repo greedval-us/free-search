@@ -11,6 +11,23 @@ use Tests\TestCase;
 
 class ParserRunQueueConfigurationGuardTest extends TestCase
 {
+    public function test_inline_queue_execution_requires_disabling_background_parser_runs(): void
+    {
+        config()->set('queue.default', 'sync');
+        (new ParserRunQueueConfigurationGuard(new ParserRunConfig(false, 'default', 2)))->ensureSafe();
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('PARSER_RUN_QUEUE_ENABLED=false');
+        (new ParserRunQueueConfigurationGuard(new ParserRunConfig(true, 'default', 2)))->ensureSafe();
+    }
+
+    public function test_sqs_manages_its_own_visibility_timeout(): void
+    {
+        config()->set('queue.default', 'sqs');
+        (new ParserRunQueueConfigurationGuard(new ParserRunConfig(true, 'default', 2)))->ensureSafe();
+        $this->addToAssertionCount(1);
+    }
+
     #[DataProvider('queueDrivers')]
     public function test_all_visibility_timeout_drivers_are_validated(string $driver): void
     {

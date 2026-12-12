@@ -9,8 +9,9 @@
     $requests24h = (int) ($snapshot['requests_24h'] ?? 0);
     $errors4xx24h = (int) ($snapshot['errors_4xx_24h'] ?? 0);
     $errors5xx24h = (int) ($snapshot['errors_5xx_24h'] ?? 0);
-    $queueReady = (int) ($snapshot['queue_jobs_ready'] ?? 0);
-    $queueInProgress = (int) ($snapshot['queue_jobs_in_progress'] ?? 0);
+    $queueCount = static fn (?int $value): string => $value === null
+        ? __('admin_dashboard.visual.unavailable')
+        : number_format($value, 0, '.', ' ');
     $parserRunsActive = (int) ($snapshot['parser_runs_active'] ?? 0);
     $parserRunsCompleted = (int) ($snapshot['parser_runs_completed_24h'] ?? 0);
     $parserRunsFailed = (int) ($snapshot['parser_runs_failed_24h'] ?? 0);
@@ -70,8 +71,8 @@
 
         <article class="ur-admin-signal">
             <span>{{ __('admin_dashboard.visual.queue_status') }}</span>
-            <strong>{{ number_format($queueReady, 0, '.', ' ') }}</strong>
-            <small>{{ __('admin_dashboard.visual.in_progress') }}: {{ number_format($queueInProgress, 0, '.', ' ') }}</small>
+            <strong>{{ $queueCount($snapshot['queue_jobs_ready'] ?? null) }}</strong>
+            <small>{{ __('admin_dashboard.visual.in_progress') }}: {{ $queueCount($snapshot['queue_jobs_in_progress'] ?? null) }}</small>
         </article>
 
         <article class="ur-admin-signal">

@@ -81,12 +81,14 @@ class TelegramAnalyticsReportsHttpTest extends TestCase
 
     public function test_saved_report_is_viewable_and_downloadable_after_snapshot_expires(): void
     {
+        config(['osint.reports.generated_at_format' => 'U']);
         $user = User::factory()->create();
         $this->actingAs($user)->postJson('/telegram/analytics/reports/schedules', $this->input())->assertCreated();
         $report = $this->report(TelegramAnalyticsSchedule::query()->firstOrFail());
         Cache::flush();
         $this->get('/telegram/analytics/reports/'.$report->id.'/view?locale=ru')
-            ->assertOk()->assertSee('publicgroup')->assertHeader('Cache-Control', 'no-store, private');
+            ->assertOk()->assertSee('publicgroup')->assertSee('Сформирован '.$report->completed_at->timestamp)
+            ->assertHeader('Cache-Control', 'no-store, private');
         $this->get('/telegram/analytics/reports/'.$report->id.'/download/html')
             ->assertOk()->assertDownload();
         $this->getJson('/telegram/analytics/reports/'.$report->id.'/download/json')

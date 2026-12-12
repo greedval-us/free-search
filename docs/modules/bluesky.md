@@ -6,6 +6,8 @@ Bluesky module поддерживает post/actor Search, likes, reposts, threa
 
 ## Architecture
 
+При успешном новом поиске интерфейс сбрасывает состояние карточек публикаций и профилей. При дозагрузке он сохраняет открытые ветки, реакции и списки. Ответ на более ранний запрос не меняет результаты последнего поиска.
+
 Search/Analytics/Parser Application Services используют Actions и `BlueskyGatewayInterface`; `BlueskyApiClient` работает с AT Protocol через configured PDS. `BlueskyActorResolver` разрешает handle/DID. Presenters нормализуют actors/posts/thread/interactions. Parser stages: profile → feed → followers → follows → interactions → completed.
 
 Frontend: page, tabs, cards и composables в `resources/js/pages/bluesky`.

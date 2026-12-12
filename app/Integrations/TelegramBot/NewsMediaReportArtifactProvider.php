@@ -34,6 +34,6 @@ final readonly class NewsMediaReportArtifactProvider extends SavedReportArtifact
 
     protected function label(Model $report): string
     {
-        return $report->query.' / '.$report->completed_at?->setTimezone($this->timezone($report))->format('d.m.Y H:i');
+        return $report->query.' / '.$report->completed_at?->setTimezone($this->timezone($report))->format($this->reportsConfig->generatedAtFormat());
     }
 }

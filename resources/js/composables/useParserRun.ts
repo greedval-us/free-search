@@ -25,6 +25,7 @@ type ParserRunOptions<Stage extends string> = {
     };
     initialStage: Stage;
     requestErrorMessage: () => string;
+    stopErrorMessage?: () => string;
     pollIntervalMs?: number;
 };
 
@@ -39,6 +40,7 @@ export const useParserRun = <
     options: ParserRunOptions<StatusPayload['stage']>
 ) => {
     const loading = ref(false);
+    const stopping = shallowRef(false);
     const error = ref<string | null>(null);
     const runId = ref<string | null>(null);
     const progress = ref(0);
@@ -99,7 +101,11 @@ export const useParserRun = <
     const applyPayload = (result: StatusPayload) => {
         stage.value = result.stage;
         progress.value = result.progress;
-        error.value = result.error;
+
+        if (result.error || result.status !== 'running') {
+            error.value = result.error;
+        }
+
         payload.value = {
             ...result,
             downloadUrl: resolveSameOriginUrl(result.downloadUrl),
@@ -149,7 +155,11 @@ export const useParserRun = <
                 (item) => item.status === 'running'
             );
 
-            if (!runId.value && activeRun) {
+            if (
+                !loading.value &&
+                activeRun &&
+                (!runId.value || payload.value?.status === 'running')
+            ) {
                 runId.value = activeRun.runId;
                 loading.value = true;
                 await pollStatus();
@@ -163,19 +173,6 @@ export const useParserRun = <
                 historyLoading.value = false;
             }
         }
-    };
-
-    const requestStop = async (
-        activeRunId: string
-    ): Promise<StatusPayload | null> => {
-        const response = await request<StatusPayload>(
-            options.routes.stop.url(encodeURIComponent(activeRunId)),
-            {
-                method: 'POST',
-            }
-        );
-
-        return response.ok ? response.data : null;
     };
 
     const schedulePoll = () => {
@@ -252,6 +249,63 @@ export const useParserRun = <
         schedulePoll();
     };
 
+    const requestStop = async (activeRunId: string) => {
+        clearPolling();
+        const version = pollingVersion;
+        const fallback =
+            options.stopErrorMessage?.() ?? options.requestErrorMessage();
+        error.value = null;
+
+        try {
+            const response = await request<StatusPayload>(
+                options.routes.stop.url(encodeURIComponent(activeRunId)),
+                { method: 'POST' }
+            );
+
+            if (!isCurrent(version)) {
+                return;
+            }
+
+            if (
+                response.ok &&
+                response.data.runId === activeRunId &&
+                TERMINAL_STATUSES.includes(response.data.status)
+            ) {
+                applyPayload(response.data);
+                loading.value = false;
+            } else {
+                error.value = resolveApiErrorMessage(
+                    response.message,
+                    fallback
+                );
+            }
+        } catch (stopError) {
+            if (isCurrent(version)) {
+                error.value = resolveClientErrorMessage(stopError, fallback);
+            }
+        } finally {
+            if (isCurrent(version)) {
+                stopping.value = false;
+                void refreshHistory();
+                schedulePoll();
+            }
+        }
+    };
+
+    const stop = () => {
+        if (disposed || !loading.value || stopping.value) {
+            return;
+        }
+
+        // A pending start may already have queued work. Keep its response so
+        // the stop is sent for the exact run the server returns.
+        stopping.value = true;
+
+        if (runId.value) {
+            return requestStop(runId.value);
+        }
+    };
+
     const startRun = async (body: unknown): Promise<boolean> => {
         if (disposed || loading.value) {
             return false;
@@ -292,7 +346,12 @@ export const useParserRun = <
 
             if (TERMINAL_STATUSES.includes(response.data.status)) {
                 loading.value = false;
+                stopping.value = false;
                 clearPolling();
+            } else if (stopping.value) {
+                await requestStop(response.data.runId);
+
+                return true;
             }
 
             void refreshHistory();
@@ -311,43 +370,13 @@ export const useParserRun = <
             );
             loading.value = false;
 
+            if (stopping.value) {
+                stopping.value = false;
+                void refreshHistory();
+            }
+
             return false;
         }
-    };
-
-    const stop = () => {
-        if (disposed) {
-            return;
-        }
-
-        clearPolling();
-        const version = pollingVersion;
-        loading.value = false;
-
-        if (stage.value !== 'completed' && stage.value !== 'failed') {
-            stage.value = 'stopped';
-        }
-
-        const activeRunId = runId.value;
-
-        if (!activeRunId) {
-            return;
-        }
-
-        requestStop(activeRunId)
-            .then((payload) => {
-                if (
-                    !isCurrent(version) ||
-                    !payload ||
-                    payload.runId !== runId.value
-                ) {
-                    return;
-                }
-
-                applyPayload(payload);
-                void refreshHistory();
-            })
-            .catch(() => undefined);
     };
 
     const downloadByUrl = (url: string | null) => {
@@ -376,6 +405,7 @@ export const useParserRun = <
 
     return {
         loading,
+        stopping,
         error,
         runId,
         progress,

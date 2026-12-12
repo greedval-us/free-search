@@ -3,8 +3,10 @@
 namespace Tests\Feature\Notifications;
 
 use App\Models\User;
+use App\Notifications\SystemDatabaseNotification;
 use App\Support\Notifications\UserNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\DatabaseNotification;
 use Tests\TestCase;
 
 class UserNotificationServiceTest extends TestCase
@@ -41,6 +43,42 @@ class UserNotificationServiceTest extends TestCase
         $service->sendLoginNotifications($user, '203.0.113.10', 'Test Agent', now());
         $service->sendLoginNotifications($user, '203.0.113.11', 'Test Agent', now()->addMinute());
 
+        $this->assertSame(2, $this->countNotificationsByBodyKey($user, 'systemNotifications.newIpLogin.body'));
+    }
+
+    public function test_login_checks_legacy_fingerprints_without_hydrating_notification_history(): void
+    {
+        $user = User::factory()->create();
+        $ip = '203.0.113.10';
+        $user->notify(new SystemDatabaseNotification([
+            'kind' => 'security',
+            'meta' => ['ip' => $ip],
+            'fingerprint' => 'login:legacy',
+        ]));
+        $hydrated = 0;
+        DatabaseNotification::retrieved(static function () use (&$hydrated): void {
+            $hydrated++;
+        });
+
+        $this->service()->sendLoginNotifications($user, $ip, 'Test Agent', now());
+
+        $this->assertSame(0, $hydrated);
+        $this->assertSame(0, $this->countNotificationsByBodyKey($user, 'systemNotifications.newIpLogin.body'));
+    }
+
+    public function test_ip_history_and_alert_deduplication_use_the_same_configured_window(): void
+    {
+        config()->set('notifications.history_hours.login_ip', 1);
+        $this->freezeTime();
+        $user = User::factory()->create();
+        $service = $this->service();
+        $service->sendLoginNotifications($user, '203.0.113.10', 'Test Agent', now());
+        $this->travel(1)->hour();
+        $service->sendLoginNotifications($user, '203.0.113.10', 'Test Agent', now());
+        $this->assertSame(1, $this->countNotificationsByBodyKey($user, 'systemNotifications.newIpLogin.body'));
+
+        $this->travel(1)->second();
+        $service->sendLoginNotifications($user, '203.0.113.10', 'Test Agent', now());
         $this->assertSame(2, $this->countNotificationsByBodyKey($user, 'systemNotifications.newIpLogin.body'));
     }
 

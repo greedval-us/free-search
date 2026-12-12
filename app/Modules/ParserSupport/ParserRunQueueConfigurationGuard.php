@@ -19,8 +19,12 @@ final class ParserRunQueueConfigurationGuard
         $connection = (string) config('queue.default', 'database');
         $driver = (string) config("queue.connections.{$connection}.driver", '');
 
-        if (! in_array($driver, ['redis', 'database', 'beanstalkd'], true)) {
+        if ($driver === 'sqs') {
+            // SQS visibility is managed on the queue itself.
             return;
+        }
+        if (! in_array($driver, ['redis', 'database', 'beanstalkd'], true)) {
+            throw new LogicException('Background parser runs require a durable asynchronous queue. Configure the queue or set PARSER_RUN_QUEUE_ENABLED=false.');
         }
 
         $retryAfter = (int) config("queue.connections.{$connection}.retry_after", 0);

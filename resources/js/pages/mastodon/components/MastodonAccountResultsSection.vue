@@ -1,22 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
-import type { MastodonAccount, MastodonAccountDetailsState } from '../types';
+import type { MastodonCards } from '../composables/searchCards';
+import type { MastodonAccount } from '../types';
 import MastodonAccountCard from './MastodonAccountCard.vue';
 import MastodonStatusCard from './MastodonStatusCard.vue';
 
-defineProps<{
+const props = defineProps<{
     accounts: MastodonAccount[];
     formatDate: (value: string) => string;
-    ensureAccountDetailsState: (
-        accountId: string
-    ) => MastodonAccountDetailsState;
-    toggleAccountStatuses: (account: MastodonAccount) => void | Promise<void>;
-    toggleAccountFollowers: (account: MastodonAccount) => void | Promise<void>;
-    loadMoreAccountStatuses: (accountId: string) => void | Promise<void>;
-    loadMoreAccountFollowers: (accountId: string) => void | Promise<void>;
+    details: MastodonCards['account'];
 }>();
 
 const { t } = useI18n();
+const cards = computed(() =>
+    props.accounts.map((account) => ({
+        account,
+        state: props.details(account.id),
+    }))
+);
 </script>
 
 <template>
@@ -26,7 +28,7 @@ const { t } = useI18n();
         </div>
 
         <MastodonAccountCard
-            v-for="account in accounts"
+            v-for="{ account, state } in cards"
             :key="account.id"
             :account="account"
             :format-date="formatDate"
@@ -35,10 +37,10 @@ const { t } = useI18n();
                 <button
                     type="button"
                     class="intel-action"
-                    @click="toggleAccountStatuses(account)"
+                    @click="state.statuses.toggle()"
                 >
                     {{
-                        ensureAccountDetailsState(account.id).statusesOpen
+                        state.statuses.open
                             ? t('mastodon.accounts.hidePosts')
                             : t('mastodon.accounts.showPosts')
                     }}
@@ -47,10 +49,10 @@ const { t } = useI18n();
                 <button
                     type="button"
                     class="intel-action"
-                    @click="toggleAccountFollowers(account)"
+                    @click="state.followers.toggle()"
                 >
                     {{
-                        ensureAccountDetailsState(account.id).followersOpen
+                        state.followers.open
                             ? t('mastodon.accounts.hideFollowers')
                             : t('mastodon.accounts.showFollowers')
                     }}
@@ -58,29 +60,19 @@ const { t } = useI18n();
             </template>
 
             <template #details>
-                <div
-                    v-if="ensureAccountDetailsState(account.id).statusesOpen"
-                    class="intel-subsection"
-                >
+                <div v-if="state.statuses.open" class="intel-subsection">
                     <p
-                        v-if="
-                            ensureAccountDetailsState(account.id)
-                                .statusesLoading
-                        "
+                        v-if="state.statuses.loading"
                         class="text-xs text-muted-foreground"
                     >
                         {{ t('mastodon.comments.loading') }}
                     </p>
 
                     <p
-                        v-else-if="
-                            ensureAccountDetailsState(account.id).statusesError
-                        "
+                        v-else-if="state.statuses.error"
                         class="text-xs break-words text-destructive"
                     >
-                        {{
-                            ensureAccountDetailsState(account.id).statusesError
-                        }}
+                        {{ state.statuses.error }}
                     </p>
 
                     <div v-else class="space-y-2">
@@ -89,43 +81,28 @@ const { t } = useI18n();
                         </div>
 
                         <p
-                            v-if="
-                                ensureAccountDetailsState(account.id).statuses
-                                    .length === 0
-                            "
+                            v-if="state.statuses.items.length === 0"
                             class="text-xs text-muted-foreground"
                         >
                             {{ t('mastodon.accounts.emptyPosts') }}
                         </p>
 
                         <MastodonStatusCard
-                            v-for="status in ensureAccountDetailsState(
-                                account.id
-                            ).statuses"
+                            v-for="status in state.statuses.items"
                             :key="`${account.id}-status-${status.id}`"
                             :status="status"
                             :format-date="formatDate"
                             compact
                         />
 
-                        <div
-                            v-if="
-                                ensureAccountDetailsState(account.id)
-                                    .statusesHasMore
-                            "
-                            class="pt-1"
-                        >
+                        <div v-if="state.statuses.hasMore" class="pt-1">
                             <button
-                                :disabled="
-                                    ensureAccountDetailsState(account.id)
-                                        .statusesLoadingMore
-                                "
+                                :disabled="state.statuses.loadingMore"
                                 class="cursor-pointer rounded-md border border-input bg-background px-3 py-2 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
-                                @click="loadMoreAccountStatuses(account.id)"
+                                @click="state.statuses.loadMore()"
                             >
                                 {{
-                                    ensureAccountDetailsState(account.id)
-                                        .statusesLoadingMore
+                                    state.statuses.loadingMore
                                         ? t('mastodon.search.loadingMore')
                                         : t('mastodon.search.loadMore')
                                 }}
@@ -134,29 +111,19 @@ const { t } = useI18n();
                     </div>
                 </div>
 
-                <div
-                    v-if="ensureAccountDetailsState(account.id).followersOpen"
-                    class="intel-subsection"
-                >
+                <div v-if="state.followers.open" class="intel-subsection">
                     <p
-                        v-if="
-                            ensureAccountDetailsState(account.id)
-                                .followersLoading
-                        "
+                        v-if="state.followers.loading"
                         class="text-xs text-muted-foreground"
                     >
                         {{ t('mastodon.comments.loading') }}
                     </p>
 
                     <p
-                        v-else-if="
-                            ensureAccountDetailsState(account.id).followersError
-                        "
+                        v-else-if="state.followers.error"
                         class="text-xs break-words text-destructive"
                     >
-                        {{
-                            ensureAccountDetailsState(account.id).followersError
-                        }}
+                        {{ state.followers.error }}
                     </p>
 
                     <div v-else class="space-y-2">
@@ -165,43 +132,28 @@ const { t } = useI18n();
                         </div>
 
                         <p
-                            v-if="
-                                ensureAccountDetailsState(account.id).followers
-                                    .length === 0
-                            "
+                            v-if="state.followers.items.length === 0"
                             class="text-xs text-muted-foreground"
                         >
                             {{ t('mastodon.accounts.emptyFollowers') }}
                         </p>
 
                         <MastodonAccountCard
-                            v-for="follower in ensureAccountDetailsState(
-                                account.id
-                            ).followers"
+                            v-for="follower in state.followers.items"
                             :key="`${account.id}-follower-${follower.id}`"
                             :account="follower"
                             :format-date="formatDate"
                             compact
                         />
 
-                        <div
-                            v-if="
-                                ensureAccountDetailsState(account.id)
-                                    .followersHasMore
-                            "
-                            class="pt-1"
-                        >
+                        <div v-if="state.followers.hasMore" class="pt-1">
                             <button
-                                :disabled="
-                                    ensureAccountDetailsState(account.id)
-                                        .followersLoadingMore
-                                "
+                                :disabled="state.followers.loadingMore"
                                 class="cursor-pointer rounded-md border border-input bg-background px-3 py-2 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
-                                @click="loadMoreAccountFollowers(account.id)"
+                                @click="state.followers.loadMore()"
                             >
                                 {{
-                                    ensureAccountDetailsState(account.id)
-                                        .followersLoadingMore
+                                    state.followers.loadingMore
                                         ? t('mastodon.search.loadingMore')
                                         : t('mastodon.search.loadMore')
                                 }}

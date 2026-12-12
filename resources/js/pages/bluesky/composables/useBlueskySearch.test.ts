@@ -132,3 +132,40 @@ describe('Bluesky pagination', () => {
         }
     });
 });
+
+it('preserves card state across append, loads independent actor lists, and resets on a fresh search', async () => {
+    const first = page('p1', 'a1');
+    const list = (did: string, nextCursor: string | null) => ({
+        ok: true,
+        data: {
+            items: [{ did }],
+            pagination: { hasMore: !!nextCursor, nextCursor },
+        },
+    });
+    request
+        .mockReset()
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(list('one', 'next'))
+        .mockResolvedValueOnce(page('p2', 'a2'))
+        .mockResolvedValueOnce(list('two', null))
+        .mockResolvedValueOnce(first);
+    const search = useBlueskySearch(t, locale, props);
+    search.form.value.q = 'news';
+    await search.runSearch();
+    const actor = search.result.value!.actors[0];
+    const card = search.cards.value.actor(actor);
+    await card.followers.toggle();
+    await search.runSearch(true);
+    expect(search.cards.value.actor(actor)).toBe(card);
+    await card.followers.loadMore();
+    expect(queryAt(3)).toMatchObject({
+        actor: 'a1',
+        cursor: 'next',
+        limit: '3',
+    });
+    expect(card.followers.items).toEqual([{ did: 'one' }, { did: 'two' }]);
+    expect(card.follows.open).toBe(false);
+    await search.runSearch();
+    expect(search.cards.value.actor(actor).followers.items).toEqual([]);
+    expect(search.cards.value.actor(actor).followers.open).toBe(false);
+});

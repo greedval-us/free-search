@@ -23,7 +23,7 @@ final class ParserRunHistoryItemBuilder
         $status = ParserRun::normalizeStatus($metadata->status);
         $downloadable = ParserRun::isDownloadableStatus($status)
             && is_array($run)
-            && (is_array($run['result'] ?? null) || $this->runGuard->hasDeferredResult($run));
+            && ($run['hasResult'] ?? (is_array($run['result'] ?? null) || $this->runGuard->hasDeferredResult($run)));
 
         return array_merge([
             'runId' => $metadata->run_id,

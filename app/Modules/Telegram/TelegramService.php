@@ -8,12 +8,12 @@ use App\Modules\Telegram\Access\PublicTelegramSource;
 use App\Modules\Telegram\Actions\Request\CommentsAction;
 use App\Modules\Telegram\Actions\Request\InfoAction;
 use App\Modules\Telegram\Actions\Request\MessagesAction;
-use App\Modules\Telegram\Actions\Request\ParticipantsAction;
 use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 use App\Modules\Telegram\DTO\Request\SearchMessagesDTO;
 use App\Modules\Telegram\DTO\Response\Info\ChannelInfoDTO;
 use App\Modules\Telegram\DTO\Response\Messages\ChannelMessagesDTO;
 use App\Modules\Telegram\DTO\Response\Participants\ChannelParticipantsDTO;
+use App\Modules\Telegram\Presenters\TelegramPublicResponseMapper;
 use App\Support\MadelineProto\MadelineProtoManager;
 use danog\MadelineProto\API;
 use Illuminate\Support\Arr;
@@ -28,7 +28,7 @@ class TelegramService implements TelegramGatewayInterface
     public function __construct(
         private readonly InfoAction $infoAction,
         private readonly MessagesAction $messagesAction,
-        private readonly ParticipantsAction $participantsAction,
+        private readonly TelegramPublicResponseMapper $responses,
         private readonly CommentsAction $commentsAction,
     ) {}
 
@@ -39,12 +39,7 @@ class TelegramService implements TelegramGatewayInterface
         }
 
         try {
-            $data = $this->infoAction->execute(id: $id);
-            if (! $this->isValidInfoResponse($data)) {
-                return null;
-            }
-
-            return new ChannelInfoDTO($this->publicInfo($data));
+            return $this->responses->info($this->infoAction->execute(id: $id));
         } catch (\Throwable $e) {
             Log::warning('[TelegramService::getInfo] Failed to load channel info', [
                 'id' => $id,
@@ -65,22 +60,8 @@ class TelegramService implements TelegramGatewayInterface
 
         try {
             $parameters = SearchMessagesDTO::fromArray(params: $filter)->toArray();
-            $data = $this->messagesAction->execute(filter: $parameters);
 
-            if (! $this->isValidMessagesResponse($data)) {
-                return null;
-            }
-
-            if (SearchMessagesDTO::usesHistory($parameters) && ($parameters['min_date'] > 0 || $parameters['max_date'] > 0)) {
-                // getHistory supports an upper date cursor, but has no lower date filter.
-                $data['messages'] = array_values(array_filter($data['messages'], static function (array $message) use ($parameters): bool {
-                    $date = (int) ($message['date'] ?? 0);
-
-                    return $date > $parameters['min_date'] && ($parameters['max_date'] === 0 || $date < $parameters['max_date']);
-                }));
-            }
-
-            return new ChannelMessagesDTO($data);
+            return $this->responses->messages($this->messagesAction->execute(filter: $parameters), $parameters);
         } catch (PublicException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -107,7 +88,7 @@ class TelegramService implements TelegramGatewayInterface
     ): array {
         try {
             if (PublicTelegramSource::username($channel) === null) {
-                return $this->failedCommentsPage();
+                return $this->responses->failedCommentsPage();
             }
 
             $safeLimit = max(self::MIN_COMMENTS_LIMIT, min($limit, self::MAX_MESSAGES_PER_PAGE));
@@ -120,18 +101,7 @@ class TelegramService implements TelegramGatewayInterface
                 offsetId: max(self::INITIAL_COMMENTS_OFFSET_ID, $offsetId),
             );
 
-            if (! isset($result[0]) || ! is_array($result[0]) || isset($result[0]['error'])
-                || ! is_array($result[0]['comments'] ?? null)) {
-                return $this->failedCommentsPage();
-            }
-
-            return [
-                'ok' => true,
-                'items' => is_array($result[0]['comments'] ?? null) ? $result[0]['comments'] : [],
-                'nextOffsetId' => isset($result[0]['next_offset_id']) ? (int) $result[0]['next_offset_id'] : null,
-                'hasMore' => (bool) ($result[0]['has_more'] ?? false),
-                'total' => (int) ($result[0]['total'] ?? 0),
-            ];
+            return $this->responses->comments($result);
         } catch (PublicException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -143,7 +113,7 @@ class TelegramService implements TelegramGatewayInterface
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->failedCommentsPage();
+            return $this->responses->failedCommentsPage();
         }
     }
 
@@ -203,60 +173,6 @@ class TelegramService implements TelegramGatewayInterface
         $manager = MadelineProto::getFacadeRoot();
 
         return $manager->authorizedClient();
-    }
-
-    private function isValidInfoResponse(?array $data): bool
-    {
-        return is_array($data) && in_array($data['type'] ?? '', ['channel', 'supergroup'], true)
-            && ($data['Chat']['_'] ?? $data['chat']['_'] ?? '') === 'channel';
-    }
-
-    private function failedCommentsPage(): array
-    {
-        return ['ok' => false, 'items' => [], 'nextOffsetId' => null, 'hasMore' => false, 'total' => 0];
-    }
-
-    private function isValidMessagesResponse(?array $data): bool
-    {
-        if (! is_array($data) || ! in_array($data['_'] ?? '', ['messages.messages', 'messages.messagesSlice', 'messages.channelMessages'], true)
-            || ! is_array($data['messages'] ?? null) || ! array_is_list($data['messages'])) {
-            return false;
-        }
-        foreach ($data['messages'] as $message) {
-            if (! is_array($message) || (int) ($message['id'] ?? 0) <= 0) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function publicInfo(array $data): array
-    {
-        $result = Arr::only($data, ['channel_id', 'bot_api_id', 'type', 'id', 'inserted']);
-        $result['Chat'] = Arr::only($data['Chat'] ?? $data['chat'] ?? [], [
-            '_', 'id', 'title', 'username', 'usernames', 'photo', 'date', 'broadcast', 'megagroup',
-            'verified', 'restricted', 'min', 'scam', 'fake', 'has_link', 'has_geo', 'forum',
-            'gigagroup', 'signatures', 'participants_count',
-        ]);
-        $result['full'] = Arr::only($data['full'] ?? [], [
-            '_', 'id', 'about', 'participants_count', 'chat_photo', 'pinned_msg_id',
-            'available_reactions', 'reactions_limit', 'slowmode_seconds', 'ttl_period', 'stargifts_count',
-        ]);
-
-        return $this->removeInternalIdentifiers($result);
-    }
-
-    private function removeInternalIdentifiers(array $payload): array
-    {
-        unset($payload['access_hash'], $payload['file_reference']);
-        foreach ($payload as $key => $value) {
-            if (is_array($value) || is_object($value)) {
-                $payload[$key] = $this->removeInternalIdentifiers((array) $value);
-            }
-        }
-
-        return $payload;
     }
 
     private function sanitizeFilterForLogs(array $filter): array

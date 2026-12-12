@@ -7,13 +7,14 @@ use App\Models\MastodonAnalyticsReport;
 use App\Models\User;
 use App\Modules\Mastodon\Analytics\Reports\Events\AnalyticsReportCompleted;
 use App\Services\Access\Contracts\FeatureAccessServiceInterface;
+use App\Support\Reports\Scheduling\SocialReportWorker;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-final readonly class AnalyticsReportGenerator
+final readonly class AnalyticsReportGenerator implements SocialReportWorker
 {
     public function __construct(
         private ScheduledMastodonAnalytics $analytics,

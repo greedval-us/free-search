@@ -8,6 +8,8 @@ Mastodon module выполняет resource Search, status context, account stat
 
 ## Architecture
 
+При дозагрузке интерфейс использует параметры последнего успешного поиска и сохраняет открытые карточки. Новый успешный поиск сбрасывает состояние карточек. В сводке по хештегу уникальные аккаунты и инстансы считаются по всем загруженным страницам ленты тега.
+
 Search/Analytics/Parser Application Services используют Actions, Presenters и `MastodonGatewayInterface`; `MastodonApiClient` обращается к configured instance. Parser разрешает account, собирает statuses и comments/context, затем формирует snapshot. Frontend находится в `resources/js/pages/mastodon`.
 
 Просмотр и скачивание отчёта используют параметры последнего успешного запроса аналитики. Правки формы до повторного запуска на отчёт не влияют.

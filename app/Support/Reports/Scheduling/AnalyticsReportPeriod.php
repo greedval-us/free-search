@@ -1,9 +1,8 @@
 <?php
 
-namespace App\Modules\Bluesky\Analytics\Reports;
+namespace App\Support\Reports\Scheduling;
 
-use App\Models\BlueskyAnalyticsSchedule;
-use App\Support\Reports\Scheduling\ReportCalendar;
+use App\Models\SocialAnalyticsSchedule;
 use Carbon\CarbonImmutable;
 
 final readonly class AnalyticsReportPeriod
@@ -15,13 +14,13 @@ final readonly class AnalyticsReportPeriod
         return $this->calendar->firstRun($interval, $time, $timezone);
     }
 
-    public function nextRun(BlueskyAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor): CarbonImmutable
+    public function nextRun(SocialAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor): CarbonImmutable
     {
         return $this->calendar->nextRun($schedule->interval, $schedule->send_time, $schedule->timezone, $scheduledFor);
     }
 
     /** @return array{date_from: CarbonImmutable, date_to: CarbonImmutable} */
-    public function range(BlueskyAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor): array
+    public function range(SocialAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor): array
     {
         return $this->calendar->historyRange($schedule->interval, $schedule->timezone, $scheduledFor);
     }

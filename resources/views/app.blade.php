@@ -31,9 +31,7 @@
         </style>
 
         <script nonce="{{ Vite::cspNonce() }}">
-            window.__OSINT_FRONTEND_CONFIG__ = @json([
-                'apiRetry' => config('osint.frontend_api_retry'),
-            ]);
+            window.__OSINT_FRONTEND_CONFIG__ = @json(\App\Support\Http\FrontendApiConfig::make());
         </script>
 
         <link rel="icon" href="/favicon.ico" sizes="any">

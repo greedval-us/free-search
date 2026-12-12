@@ -5,6 +5,7 @@ namespace App\Modules\SiteIntel\Application\Services;
 use App\Modules\SiteIntel\Application\Contracts\SeoAuditHttpFetcherInterface;
 use App\Modules\SiteIntel\Application\Contracts\SeoAuditServiceInterface;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditContentExtractor;
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditContext;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditCrawlAnalyzer;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditCrawlBudgetAnalyzer;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditCrawlerInspector;
@@ -13,6 +14,7 @@ use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditProfileResolver;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditQualityAnalyzer;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditRecommendationBuilder;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditScoreCalculator;
+use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditSignalResolver;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditSitemapUrlAuditor;
 use App\Modules\SiteIntel\Application\Services\SeoAudit\SeoAuditTechnicalSignalsResolver;
 use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
@@ -32,6 +34,7 @@ final class SeoAuditService implements SeoAuditServiceInterface
         private readonly SeoAuditInternationalAnalyzer $internationalAnalyzer,
         private readonly SeoAuditCrawlBudgetAnalyzer $crawlBudgetAnalyzer,
         private readonly SeoAuditProfileResolver $profileResolver,
+        private readonly SeoAuditSignalResolver $signalResolver,
         private readonly SeoAuditScoreCalculator $scoreCalculator,
         private readonly SeoAuditRecommendationBuilder $recommendationBuilder,
     ) {}
@@ -67,42 +70,25 @@ final class SeoAuditService implements SeoAuditServiceInterface
         $profile = $this->profileResolver->resolve($performance, $quality, $crawl, $platformType);
         $sitemapAudit = $this->resolveSitemapAudit($sitemap, $crawlLimit);
 
-        $score = $this->scoreCalculator->calculate(
-            $meta,
-            $headings,
-            $indexability,
-            $robots,
-            $sitemap,
-            $performance,
-            $security,
-            $mobileFriendly,
-            $pagination,
-            $soft404,
-            $quality,
-            $international,
-            $crawlBudget,
-            $profile,
-            $crawl,
-            $sitemapAudit,
+        $context = new SeoAuditContext(
+            meta: $meta,
+            headings: $headings,
+            indexability: $indexability,
+            robots: $robots,
+            sitemap: $sitemap,
+            performance: $performance,
+            security: $security,
+            mobileFriendly: $mobileFriendly,
+            pagination: $pagination,
+            soft404: $soft404,
+            quality: $quality,
+            international: $international,
+            crawlBudget: $crawlBudget,
+            profile: $profile,
+            crawl: $crawl,
+            sitemapAudit: $sitemapAudit,
         );
-        $recommendations = $this->recommendationBuilder->build(
-            $meta,
-            $headings,
-            $indexability,
-            $robots,
-            $sitemap,
-            $performance,
-            $security,
-            $mobileFriendly,
-            $pagination,
-            $soft404,
-            $quality,
-            $international,
-            $crawlBudget,
-            $profile,
-            $crawl,
-            $sitemapAudit,
-        );
+        $signals = $this->signalResolver->resolve($context);
 
         return new SeoAuditResultDTO([
             'target' => [
@@ -115,25 +101,10 @@ final class SeoAuditService implements SeoAuditServiceInterface
                 'httpCode' => (int) ($final['status'] ?? 0),
                 'responseTimeMs' => (int) ($final['responseTimeMs'] ?? 0),
             ],
-            'meta' => $meta,
-            'headings' => $headings,
+            ...get_object_vars($context),
             'links' => $links,
-            'indexability' => $indexability,
-            'robots' => $robots,
-            'sitemap' => $sitemap,
-            'performance' => $performance,
-            'security' => $security,
-            'mobileFriendly' => $mobileFriendly,
-            'pagination' => $pagination,
-            'soft404' => $soft404,
-            'quality' => $quality,
-            'international' => $international,
-            'crawlBudget' => $crawlBudget,
-            'profile' => $profile,
-            'crawl' => $crawl,
-            'sitemapAudit' => $sitemapAudit,
-            'score' => $score,
-            'recommendations' => $recommendations,
+            'score' => $this->scoreCalculator->calculate($signals, (string) ($profile['key'] ?? 'generic')),
+            'recommendations' => $this->recommendationBuilder->build($signals),
         ]);
     }
 
