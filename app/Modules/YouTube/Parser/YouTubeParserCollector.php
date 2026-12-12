@@ -7,19 +7,17 @@ use App\Modules\YouTube\Core\Contracts\YouTubeGatewayInterface;
 use App\Modules\YouTube\DTO\Parser\YouTubeParserStateDTO;
 use App\Modules\YouTube\Enums\YouTubeParserStage;
 use App\Modules\YouTube\Presenters\YouTubeCommentThreadPresenter;
+use App\Modules\YouTube\Support\YouTubeModuleConfig;
 use Illuminate\Support\Arr;
 use RuntimeException;
 
 class YouTubeParserCollector implements ParserRunCollectorInterface
 {
-    private const THREADS_LIMIT = 100;
-
-    private const REPLIES_LIMIT = 100;
-
     public function __construct(
         private readonly YouTubeGatewayInterface $gateway,
         private readonly YouTubeCommentThreadPresenter $commentThreadPresenter,
         private readonly YouTubeParserSnapshotBuilder $snapshotBuilder,
+        private readonly YouTubeModuleConfig $config,
     ) {}
 
     /**
@@ -64,7 +62,7 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
 
         $params = [
             'videoId' => $state->videoId(),
-            'maxResults' => self::THREADS_LIMIT,
+            'maxResults' => $this->config->parserCommentsLimitMax(),
         ];
 
         $pageToken = $cursor->commentsPageToken();
@@ -159,7 +157,7 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
 
         $params = [
             'parentId' => $parentCommentId,
-            'maxResults' => self::REPLIES_LIMIT,
+            'maxResults' => $this->config->parserCommentsLimitMax(),
         ];
         $replyPageToken = $cursor->replyPageToken();
         if ($replyPageToken !== null) {

@@ -11,6 +11,11 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('telegram', static fn (TelegramConfig $config) => Inertia::render('Telegram', [
+    'searchLimits' => [
+        'default' => $config->searchMessagesLimitDefault(),
+        'max' => $config->searchMessagesLimitMax(),
+        'commentsDefault' => $config->searchCommentsLimitDefault(),
+    ],
     'customRangeMaxDays' => [
         'parser' => $config->parserCustomRangeMaxDays(),
         'analytics' => $config->analyticsCustomRangeMaxDays(),

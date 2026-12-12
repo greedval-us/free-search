@@ -14,6 +14,7 @@ export type TelegramTabValue =
 export type TelegramParserPeriod = 'day' | 'week' | 'month' | 'custom';
 
 export type TelegramPageProps = {
+    searchLimits: { default: number; max: number; commentsDefault: number };
     customRangeMaxDays: { parser: number; analytics: number };
 };
 
@@ -183,6 +184,8 @@ export type TelegramAnalyticsSummary = {
             returningAuthors: number;
             topAuthorShare: number;
             top5AuthorsShare: number;
+            topAuthorsShare?: number;
+            topAuthorsLimit?: number;
             concentrationIndex: number;
             mostActiveHours: Array<{
                 hour: number;

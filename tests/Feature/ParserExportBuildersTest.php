@@ -171,6 +171,23 @@ class ParserExportBuildersTest extends TestCase
         $this->assertSame(72, $commentsSheet->columnWidths['G']);
     }
 
+    public function test_youtube_publication_bounds_ignore_invalid_dates_and_cover_both_sheets(): void
+    {
+        app()->setLocale('en');
+        $builder = new YouTubeParserExportBuilder(YouTubeModuleConfig::fromArray([], 'UTC'));
+        $comments = [['publishedAt' => 'invalid'], ['publishedAt' => null]];
+        $summary = $this->rowsByField($builder->buildSheets(['commentsIndex' => $comments])[0]);
+        $this->assertSame('', $summary['First published at']);
+        $this->assertSame('', $summary['Last published at']);
+
+        $summary = $this->rowsByField($builder->buildSheets([
+            'commentsIndex' => [...$comments, ['publishedAt' => '2026-10-02T08:30:00Z']],
+            'repliesIndex' => [['publishedAt' => '2026-10-02T07:00:00Z']],
+        ])[0]);
+        $this->assertSame('2026-10-02 07:00:00', $summary['First published at']);
+        $this->assertSame('2026-10-02 08:30:00', $summary['Last published at']);
+    }
+
     public function test_telegram_export_builder_includes_messages_comments_and_reactions(): void
     {
         app()->setLocale('en');

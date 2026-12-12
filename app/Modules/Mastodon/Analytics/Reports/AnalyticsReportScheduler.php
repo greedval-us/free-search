@@ -49,24 +49,37 @@ final readonly class AnalyticsReportScheduler
         return $dispatched;
     }
 
-    public function createOccurrence(MastodonAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): void
+    /** @return list<int> IDs of newly created reports */
+    public function createOccurrence(MastodonAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): array
     {
+        $reportIds = [];
         $range = $this->period->range($schedule, $scheduledFor);
         foreach ($schedule->accounts as $account) {
-            MastodonAnalyticsReport::query()->firstOrCreate([
+            $report = MastodonAnalyticsReport::query()->firstOrCreate([
                 'schedule_id' => $schedule->id, 'account_input' => $account, 'scheduled_for' => $scheduledFor,
             ], ['user_id' => $schedule->user_id, ...$range, 'status' => MastodonAnalyticsReport::PENDING,
                 'is_manual' => $manual, 'available_at' => now()]);
+            if ($report->wasRecentlyCreated) {
+                $reportIds[] = $report->id;
+            }
         }
+
+        return $reportIds;
     }
 
-    public function dispatch(): int
+    /** @param  list<int>|null  $reportIds  Null selects the next scheduled batch. */
+    public function dispatch(?array $reportIds = null): int
     {
         $this->config->ensureQueue();
-        $reports = MastodonAnalyticsReport::query()->whereIn('status', [MastodonAnalyticsReport::PENDING, MastodonAnalyticsReport::PROCESSING])
-            ->availableForDispatch()->orderBy('id')->limit($this->config->integer('dispatch_batch'))->get();
+        $query = MastodonAnalyticsReport::query()->whereIn('status', [MastodonAnalyticsReport::PENDING, MastodonAnalyticsReport::PROCESSING])
+            ->availableForDispatch()->orderBy('id');
+        if ($reportIds === null) {
+            $query->limit($this->config->integer('dispatch_batch'));
+        } else {
+            $query->whereKey($reportIds);
+        }
         $count = 0;
-        foreach ($reports as $report) {
+        foreach ($query->get() as $report) {
             // Keep queued jobs valid across long backlogs. Only a crashed processing worker is fenced.
             $token = $report->status === MastodonAnalyticsReport::PENDING && $report->lease_token !== null
                 ? $report->lease_token : (string) Str::uuid();

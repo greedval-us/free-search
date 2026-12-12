@@ -6,6 +6,15 @@ import type {
 
 export type YouTubeTabValue = 'search' | 'analytics' | 'parser' | 'reports';
 
+export type YouTubePageProps = {
+    searchLimits: { default: number; max: number; commentsDefault: number };
+    analyticsLimits: {
+        periodDays: number[];
+        defaultPeriodDays: number;
+        customRangeMaxDays: number;
+    };
+};
+
 export type YouTubeParserStage = ParserStage<'comments' | 'replies'>;
 
 type YouTubeParserCounts = {

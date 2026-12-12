@@ -62,12 +62,12 @@ class HandleInertiaRequests extends Middleware
                     'account_type',
                     'created_at',
                 ]),
-                'access' => $this->accessSummaryService->forUser($user),
-                'notifications' => [
+                'access' => fn () => $this->accessSummaryService->forUser($user),
+                'notifications' => fn () => [
                     'unreadCount' => $user?->unreadNotifications()->count() ?? 0,
                     'items' => $user
                         ? $this->userNotificationPresenter->presentCollection(
-                            $user->notifications()->latest()->limit(8)->get()
+                            $user->notifications()->latest()->limit(config('notifications.preview_limit'))->get()
                         )
                         : [],
                 ],

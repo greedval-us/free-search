@@ -2,6 +2,8 @@
 
 namespace App\Modules\Telegram\Support;
 
+use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
+
 final class TelegramConfig
 {
     /**
@@ -160,22 +162,22 @@ final class TelegramConfig
 
     public function searchMessagesLimitDefault(): int
     {
-        return $this->searchMessagesLimitDefault;
+        return min($this->searchMessagesLimitDefault, $this->searchMessagesLimitMax());
     }
 
     public function searchMessagesLimitMax(): int
     {
-        return max($this->searchMessagesLimitDefault, $this->searchMessagesLimitMax);
+        return min($this->searchMessagesLimitMax, TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE);
     }
 
     public function searchCommentsLimitDefault(): int
     {
-        return $this->searchCommentsLimitDefault;
+        return min($this->searchCommentsLimitDefault, $this->searchCommentsLimitMax());
     }
 
     public function searchCommentsLimitMax(): int
     {
-        return max($this->searchCommentsLimitDefault, $this->searchCommentsLimitMax);
+        return min($this->searchCommentsLimitMax, TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE);
     }
 
     public function parserCustomRangeMaxDays(): int

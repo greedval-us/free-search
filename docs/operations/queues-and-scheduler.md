@@ -26,7 +26,7 @@ Worker должен работать постоянно и перезапуск�
 
 `routes/console.php` задаёт:
 
-- `app:notify-subscription-expiry` ежедневно в `09:00`;
+- `app:notify-subscription-expiry` ежедневно в `SUBSCRIPTION_EXPIRY_NOTIFICATION_TIME` (по умолчанию `09:00` по времени приложения).
 - `app:cleanup-parser-runs` ежедневно в `PARSER_RUN_CLEANUP_SCHEDULE` (`03:30`).
 - `app:recover-parser-runs` каждую минуту с scheduler overlap protection; lease по умолчанию 5 минут. Та же recovery-логика вызывается `start`/`status`.
 

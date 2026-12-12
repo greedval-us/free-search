@@ -16,6 +16,7 @@ vi.mock('@/lib/api', () => ({
     resolveApiErrorMessage: (message: string) => message,
 }));
 
+const limits = { default: 4, max: 9, commentsDefault: 11 };
 const t = (key: string) => key;
 const page = (id: string, nextPageToken: string | null = null) => ({
     ok: true,
@@ -39,7 +40,7 @@ describe('YouTube search', () => {
             .mockResolvedValueOnce(page('channel-1', 'next'))
             .mockResolvedValueOnce(page('channel-2'));
         const resetComments = vi.fn();
-        const search = useYouTubeSearch(t, resetComments);
+        const search = useYouTubeSearch(t, resetComments, limits);
         onMounted.mock.calls[0][0]();
         await vi.waitFor(() =>
             expect(search.result.value?.items[0].id).toBe('channel-1')
@@ -53,7 +54,7 @@ describe('YouTube search', () => {
                     type: 'channel',
                     order: 'date',
                     regionCode: 'DE',
-                    limit: 10,
+                    limit: 9,
                     pageToken: '',
                 }),
             }
@@ -72,8 +73,50 @@ describe('YouTube search', () => {
         expect(resetComments).toHaveBeenCalledOnce();
     });
 
+    it('appends with the last successful filters even after editing or a failed replacement', async () => {
+        const search = useYouTubeSearch(t, vi.fn(), limits);
+        expect(search.form.limit).toBe(4);
+        search.form.q = 'first';
+        apiRequest
+            .mockResolvedValueOnce(page('a', 'token-1'))
+            .mockResolvedValueOnce(page('b', 'token-2'))
+            .mockResolvedValueOnce({ ok: false, message: 'Unavailable' })
+            .mockResolvedValueOnce(page('c'));
+        await search.runSearch();
+
+        Object.assign(search.form, { q: 'edited', order: 'date', limit: 7 });
+        await search.runSearch(true);
+        await search.runSearch();
+        expect(search.error.value).toBe('Unavailable');
+        await search.runSearch(true);
+
+        for (const [index, pageToken] of [
+            [1, 'token-1'],
+            [3, 'token-2'],
+        ] as const) {
+            expect(apiRequest.mock.calls[index][1].query).toEqual({
+                ...apiRequest.mock.calls[0][1].query,
+                pageToken,
+            });
+        }
+
+        expect(apiRequest.mock.calls[2][1].query).toMatchObject({
+            q: 'edited',
+            order: 'date',
+            limit: 7,
+            pageToken: '',
+        });
+        expect(search.result.value?.items.map((item) => item.id)).toEqual([
+            'a',
+            'b',
+            'c',
+        ]);
+        expect(search.error.value).toBeNull();
+        expect(search.form.q).toBe('edited');
+    });
+
     it('keeps stale pagination out of a replacement search', async () => {
-        const search = useYouTubeSearch(t, vi.fn());
+        const search = useYouTubeSearch(t, vi.fn(), limits);
         apiRequest.mockResolvedValueOnce(page('previous', 'old-next'));
         await search.runSearch();
         let finish!: (result: ReturnType<typeof page>) => void;
@@ -94,8 +137,8 @@ describe('YouTube search', () => {
     });
 
     it('caches comment threads until a fresh search succeeds', async () => {
-        const comments = useYouTubeComments(t);
-        const search = useYouTubeSearch(t, comments.resetComments);
+        const comments = useYouTubeComments(t, limits.commentsDefault);
+        const search = useYouTubeSearch(t, comments.resetComments, limits);
         apiRequest
             .mockResolvedValueOnce(page('comment-1', 'more-comments'))
             .mockResolvedValueOnce(page('comment-2'));
@@ -110,7 +153,7 @@ describe('YouTube search', () => {
             {
                 query: {
                     videoId: 'video',
-                    limit: 20,
+                    limit: 11,
                     order: 'relevance',
                     pageToken: 'more-comments',
                 },

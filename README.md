@@ -1,87 +1,49 @@
-# Free Search
+<h1 align="center"><img src="docs/assets/free-search.svg" alt="Free Search" width="100%"></h1>
 
-Free Search — модульная OSINT-платформа на Laravel, Inertia.js и Vue для поиска, сбора, нормализации и анализа данных из открытых источников.
+<p align="center">
+  <a href="https://uraboros.online"><strong>Открыть Free Search</strong></a> ·
+  <a href="https://uraboros.online/features/site-intel">Пример проверки сайта</a> ·
+  <a href="docs/README.md">Документация</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-**Работающий проект:** [uraboros.online](https://uraboros.online) — открыть сайт.
+<p align="center">
+  <a href="https://github.com/greedval-us/free-search/actions/workflows/ci.yml"><img src="https://github.com/greedval-us/free-search/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI для main"></a>
+  <a href="docs/project/status.md"><img src="https://img.shields.io/badge/статус-beta-0e7490" alt="Бета-версия"></a>
+  <a href="composer.json"><img src="https://img.shields.io/badge/Laravel-13-e5483b" alt="Laravel 13"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Vue-3-23855e" alt="Vue 3"></a>
+</p>
 
-[Пример: проверка сайта и SEO](https://uraboros.online/features/site-intel) — публичный обзор модуля Site Intel.
+**Free Search** помогает исследовать открытые источники. Найдите публикации, сравните упоминания брендов или проверьте сайт. Сохраните результаты для анализа и настройте доставку следующих отчётов в Telegram.
 
-> **Project Status: Beta.** Проект активно развивается. Внутренние API и интерфейсы могут меняться, зрелость модулей различается, а внешние интеграции зависят от доступности и правил сторонних сервисов. Production-развёртывание требует отдельной проверки конфигурации, безопасности и лимитов источников.
+## Выберите задачу
 
-[English version](README.en.md) · [Документация](docs/README.md) · [Быстрый старт](docs/getting-started.md)
+| Модуль | Что можно сделать | Что подключить |
+| --- | --- | --- |
+| [Telegram](docs/modules/telegram.md) | Искать сообщения и комментарии, изучать активность групп, [отслеживать новые совпадения](docs/modules/telegram-tracking.md) | [Сессию MadelineProto](docs/operations/telegram-session.md) |
+| [YouTube](docs/modules/youtube.md) | Находить видео, анализировать каналы, выгружать комментарии и ответы | Ключ YouTube Data API v3 |
+| [Bluesky](docs/modules/bluesky.md) | Искать публикации и профили, исследовать хештеги и связи аккаунтов | Учётную запись и пароль приложения |
+| [Mastodon](docs/modules/mastodon.md) | Изучать аккаунты, публикации и хештеги в выдаче выбранного сервера | Адрес сервера и при необходимости токен |
+| [Site Intel](docs/modules/site-intel.md) | Проверять HTTP, DNS, TLS и WHOIS, проводить SEO-аудит | Сетевой доступ к проверяемым ресурсам |
+| [Новости и медиа](docs/modules/news-media-intel.md) | Сравнивать бренды, находить темы для публикаций и оценивать видимость домена в выборке | Экземпляр SearXNG с JSON-выдачей |
+| [Shifr](docs/modules/shifr.md) | Считать хеши, преобразовывать текст, извлекать индикаторы и просматривать структуру JWT | Работает без внешних API |
 
-## Возможности
+### Как сохранить результаты
 
-- Telegram, YouTube, Bluesky и Mastodon: Search, Analytics и фоновые Parser Runs с историей, остановкой и экспортом JSON/Excel.
-- Telegram, YouTube, Bluesky и Mastodon: отчёты аналитики по расписанию каждые 1/3/7 дней или месяц, сохранённые HTML/JSON и доставка в Telegram-бота.
-- Site Intel: HTTP/DNS/SSL-проверки, WHOIS-based Domain Lite, агрегированная аналитика и SEO Audit. [Оба вида отчётов по расписанию](docs/modules/site-intel-reports.md) каждые 1/3/7 дней или месяц сохраняют текущие снимки HTML/JSON с доставкой в Telegram-бота.
-- News / Media Intel: поиск новостей и веб-страниц через SearXNG, аналитика бренда и конкурентов, темы для контента и присутствие домена в выборке. [Отчёты по расписанию](docs/modules/news-media-reports.md) каждые 1/3/7 дней или месяц с историей HTML/JSON и доставкой в Telegram.
-- Shifr: хеширование, преобразования текста, извлечение IOC, просмотр JWT и классические шифры.
-- Dashboard: журнал действий, сводки, закреплённые модули и сохранённые запросы.
-- Fortify authentication, email verification, 2FA, подписки и дневные Feature Access quotas.
-- Отдельная MoonShine admin panel для пользователей, подписок, токенов активации, очередей и журналов.
+- **Разовый сбор.** В четырёх социальных модулях можно запустить [фоновый парсер](docs/architecture/parser-runs.md), следить за прогрессом, остановить сбор и скачать JSON или Excel.
+- **Регулярный отчёт.** Для [Telegram](docs/modules/telegram-analytics-reports.md), [YouTube](docs/modules/youtube-analytics-reports.md), [Bluesky и Mastodon](docs/modules/social-analytics-reports.md), [сайтов](docs/modules/site-intel-reports.md) и [новостей](docs/modules/news-media-reports.md) доступны интервалы в 1, 3, 7 дней или месяц. Готовые отчёты хранятся в истории в HTML и JSON. Их можно получать через [Telegram-бота](docs/modules/telegram-bot.md).
+- **Повторный поиск.** На [панели пользователя](docs/modules/platform-services.md) можно закрепить модули, сохранить запросы и вернуться к журналу действий.
 
-## Модули и зрелость
+> [!NOTE]
+> Проект в стадии бета-тестирования. Результаты зависят от доступности источников, выданных прав и квот API. Аналитика новостей описывает собранную выборку. Проверка сайта фиксирует его состояние на момент запуска. [Известные ограничения](docs/project/status.md)
 
-| Область            | Реализовано                                                    | Текущий статус                                                                 |
-| ------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Telegram           | Search, media, Analytics, Parser, JSON/Excel                   | Beta; требует MadelineProto-сессию                                             |
-| YouTube            | Video Search, comments, Analytics, Parser, JSON/Excel          | Beta; зависит от YouTube Data API quota                                        |
-| Bluesky            | Search, actor/post relations, Analytics, Parser, JSON/Excel    | Beta; требует Bluesky credentials                                              |
-| Mastodon           | Search, account/status/tag data, Analytics, Parser, JSON/Excel | Beta; конфигурация требует проверки, см. [ограничения](docs/project/status.md) |
-| Site Intel         | Site Health, Domain Lite, Analytics, SEO Audit, HTML reports   | Beta; активные сетевые проверки требуют production hardening                   |
-| News / Media Intel | SearXNG search, SEO/marketing analytics, scheduled HTML/JSON   | Beta; метрики относятся к собранной поисковой выборке                          |
-| Shifr              | Local toolkit and classic ciphers                              | Beta; не предназначен для хранения секретов                                    |
+## Быстрый старт
 
-Dashboard, Wiki, Export и Access/Subscriptions являются общими подсистемами, а не независимыми внешними источниками.
-
-## Технологический стек
-
-- PHP `^8.3`, Laravel `^13.0`, Fortify, MoonShine 4
-- Vue 3, TypeScript, Inertia.js 3, Vite 8, Tailwind CSS 4
-- database-backed cache/session/queue по умолчанию; SQLite в `.env.example`
-- MadelineProto, YouTube Data API v3, Bluesky AT Protocol, Mastodon API, SearXNG
-- PHPUnit 12, Vitest 4, Pint, ESLint, Prettier, vue-tsc
-
-## Архитектура
-
-Проект использует прагматичную модульную архитектуру. HTTP-слой принимает и нормализует вход, Application Service координирует сценарий, а Actions, DTO, Gateway/Provider interfaces и infrastructure adapters используются там, где это подтверждено конкретным модулем. Структура модулей неодинакова: Site Intel и News / Media Intel явно разделяют `Application`, `Domain`, `Infrastructure`; social-модули используют `Search`, `Analytics`, `Parser`, `Actions`, `DTO` и `Support`.
-
-```mermaid
-flowchart LR
-    Browser[Vue / Inertia] --> Http[Route + Controller]
-    Http --> Request[Form Request / normalization]
-    Request --> App[Application Service]
-    App --> Logic[Action / collector / analysis]
-    Logic --> Port[Gateway / Provider contract]
-    Port --> Source[External API / DNS / HTTP / storage]
-    App --> Result[DTO / result]
-    Result --> Response[JSON / Inertia / HTML / file]
-```
-
-Подробнее: [Architecture overview](docs/architecture/overview.md) и [Parser Runs](docs/architecture/parser-runs.md).
-
-## Структура репозитория
-
-```text
-app/Modules/          OSINT-модули и shared Parser/Export infrastructure
-app/Http/             Controllers, Form Requests, middleware
-app/Services/         Dashboard, Access, Subscriptions и другие app-wide сценарии
-app/Support/          Cross-cutting infrastructure
-app/MoonShine/        Admin resources, pages и presentation helpers
-config/osint/         Конфигурация модулей и Parser Runs
-resources/js/         Vue/Inertia frontend, composables и Vitest tests
-routes/               Public, authenticated, settings и scheduled routes
-database/migrations/  Схема приложения
-tests/                PHPUnit Feature и Unit tests
-docs/                 Техническая документация
-```
-
-## Требования и быстрый старт
-
-Точные CI-версии: PHP 8.3 и Node.js 22. Нужны Composer 2, npm и расширения PHP, требуемые зависимостями Composer.
+Для новой локальной установки нужны PHP 8.3 с расширениями из [Composer](composer.json), Composer 2, Node.js 22, npm и SQLite. Эти команды рассчитаны на чистый каталог проекта.
 
 ```bash
+git clone https://github.com/greedval-us/free-search.git
+cd free-search
 composer install
 npm ci
 cp .env.example .env
@@ -91,66 +53,43 @@ php artisan migrate
 composer run dev
 ```
 
-`composer run dev` запускает сервер Laravel, обработчик очереди и Vite. В примере используется SQLite.
+Откройте [локальное приложение](http://127.0.0.1:8000), зарегистрируйтесь и подтвердите почту. Для первой проверки без внешних ключей откройте **Shifr** и посчитайте SHA-256 для тестовой строки.
 
-Полная инструкция: [Getting started](docs/getting-started.md).
+`composer run dev` запускает Laravel, обработчик очереди по умолчанию и Vite. Для регулярных отчётов дополнительно нужны планировщик и обработчики именованных очередей. [Первый запуск](docs/getting-started.md) · [Настройка интеграций](docs/configuration.md) · [Очереди и расписание](docs/operations/queues-and-scheduler.md)
 
-## Основная конфигурация
+## Устройство проекта
 
-Интеграции требуют только тех ключей, чьи модули используются:
+Laravel 13 обслуживает веб-интерфейс на Inertia.js 3, Vue 3 и TypeScript. Для сборки используются Vite 8 и Tailwind CSS 4. Fortify отвечает за вход, подтверждение почты и двухфакторную аутентификацию. MoonShine 4 предоставляет отдельную панель администратора.
 
-- Telegram: `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, локальная MadelineProto session.
-- YouTube: `YOUTUBE_DATA_API_KEY`.
-- Bluesky: `BLUESKY_IDENTIFIER`, `BLUESKY_APP_PASSWORD`, `BLUESKY_PDS_URL`.
-- Mastodon: `MASTODON_API_BASE_URL`, при необходимости `MASTODON_API_TOKEN`.
-- Новости и медиа: `OSINT_NEWS_MEDIA_SEARXNG_BASE_URL` указывает на существующий SearXNG; для расписаний нужна отдельная очередь `news-media-reports`.
-- Parser Runs: `PARSER_RUN_*`; queue worker обязателен при `PARSER_RUN_QUEUE_ENABLED=true`.
-- MoonShine: production route/domain, IP allowlist и login throttling задаются `MOONSHINE_*`.
+| Где искать | Что внутри |
+| --- | --- |
+| [app/Modules](app/Modules) | Источники, аналитика, фоновые запуски и экспорт |
+| [app/Http](app/Http) и [routes](routes) | Маршруты, проверка входных данных, контроллеры и middleware |
+| [app/Services](app/Services) и [app/Support](app/Support) | Панель пользователя, подписки, квоты и общие сервисы |
+| [config/osint](config/osint) | Настройки модулей и ограничения сбора |
+| [resources/js](resources/js) | Страницы, компоненты Vue, локализация и тесты Vitest |
+| [tests](tests) | Модульные и интеграционные тесты PHP |
 
-Полная таблица: [Configuration](docs/configuration.md).
+[Архитектура](docs/architecture/overview.md) · [Границы модулей](docs/architecture/modules.md) · [Отчёты по расписанию](docs/architecture/scheduled-reports.md) · [Подписки и квоты](docs/modules/access-subscriptions.md)
 
 ## Разработка и проверка
 
-Для PHPUnit подготовьте выделенную базу MySQL 8.4 `free_search_test` и задайте `TEST_DB_PASSWORD`. При запуске тесты пересоздают таблицы в этой базе. [Настройка тестов](docs/testing.md)
+> [!WARNING]
+> PHPUnit пересоздаёт таблицы в `free_search_test`. Подготовьте отдельную базу MySQL 8.4 и пользователя с правами только на неё, задайте `TEST_DB_PASSWORD` по [инструкции](docs/testing.md).
 
 ```bash
-composer run test          # Pint check + PHPUnit
-npm run test:unit          # Vitest
-npm run quality:check      # Prettier, ESLint, vue-tsc, i18n
-npm run build              # production frontend build
+npm run quality:check
+npm run test:unit
+npm run build
+composer run test
 ```
 
-GitHub Actions запускает Vitest, Pint, PHPUnit, сборку интерфейса и проверку обновления миграций на MySQL. Отдельный workflow проверяет, какие файлы отслеживает Git. [Конфигурация CI](.github/workflows/ci.yml) · [Проверка репозитория](.github/workflows/repository-hygiene.yml) · [Запуск тестов](docs/testing.md)
+[Правила для PR](docs/project/contributing.md) · [Проверки CI](.github/workflows/ci.yml) · [Проверка файлов репозитория](.github/workflows/repository-hygiene.yml)
 
-## Queue, Scheduler и эксплуатация
+## Развёртывание
 
-```bash
-php artisan queue:work
-php artisan schedule:run
-php artisan app:cleanup-parser-runs --dry-run
-php artisan app:create-telegram-session default
-```
+Перед публикацией проверьте [настройки окружения](docs/deployment.md), [доступ к админке и сетевые ограничения](docs/security.md). Храните `.env`, ключи API, сессии Telegram и результаты парсинга вне Git. Используйте источники в пределах предоставленных прав и условий соответствующих сервисов.
 
-Scheduler ежедневно отправляет уведомления об окончании подписки (`09:00`) и очищает истёкшие Parser Runs (по умолчанию `03:30`). В production `schedule:run` должен вызываться инфраструктурным scheduler каждую минуту, а queue worker — работать постоянно.
+## Лицензия
 
-См. [Queues and scheduler](docs/operations/queues-and-scheduler.md), [Deployment](docs/deployment.md) и [Telegram sessions](docs/operations/telegram-session.md).
-
-## Security
-
-Реализованы CSRF/session protection Laravel, validation через Form Requests, password hashing, email verification, 2FA, login throttling, блокировка пользователей, Feature Access middleware и отдельный MoonShine guard с production IP allowlist. Реализованные меры и production-рекомендации разделены в [Security](docs/security.md).
-
-Не коммитьте `.env`, API credentials, MadelineProto sessions и Parser Run data. Использование источников должно соответствовать их API policies и применимому законодательству.
-
-## Документация
-
-- [Индекс документации](docs/README.md)
-- [Архитектура](docs/architecture/overview.md)
-- [Модули](docs/architecture/modules.md)
-- [Parser Runs](docs/architecture/parser-runs.md)
-- [Ошибки](docs/errors.md)
-- [Статус и известные ограничения](docs/project/status.md)
-- [Contributing](docs/project/contributing.md)
-
-## License
-
-В [метаданных Composer](composer.json) указана лицензия MIT. Права на сторонние зависимости, ресурсы и данные определяют их правообладатели.
+В [composer.json](composer.json) указана лицензия MIT. Для сторонних зависимостей, материалов и данных действуют условия их правообладателей.

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Mastodon;
 use App\Http\Requests\Concerns\NormalizesBooleanInputs;
 use App\Http\Requests\Mastodon\Concerns\ResolvesMastodonModuleConfig;
 use App\Modules\Mastodon\DTO\Request\MastodonSearchQueryDTO;
+use App\Modules\Mastodon\Support\MastodonModuleConfig;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,7 +28,7 @@ final class MastodonSearchRequest extends FormRequest
     {
         return [
             'q' => ['required', 'string', 'max:255'],
-            'type' => ['nullable', Rule::in(['all', 'statuses', 'accounts', 'hashtags'])],
+            'type' => ['nullable', Rule::in(MastodonModuleConfig::SEARCH_TYPES)],
             'limit' => ['nullable', 'integer', 'min:1', 'max:'.$this->mastodonModuleConfig()->searchLimitMax()],
             'offset' => ['nullable', 'integer', 'min:0'],
             'resolve' => ['nullable', 'boolean'],

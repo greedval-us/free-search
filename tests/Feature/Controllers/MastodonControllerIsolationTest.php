@@ -5,6 +5,7 @@ namespace Tests\Feature\Controllers;
 use App\Exceptions\PublicException;
 use App\Models\User;
 use App\Modules\Mastodon\Analytics\Contracts\MastodonAnalyticsApplicationServiceInterface;
+use App\Modules\Mastodon\Core\Contracts\MastodonGatewayInterface;
 use App\Modules\Mastodon\DTO\Request\MastodonAnalyticsQueryDTO;
 use App\Modules\Mastodon\DTO\Request\MastodonParserStartDTO;
 use App\Modules\Mastodon\DTO\Request\MastodonSearchQueryDTO;
@@ -17,7 +18,9 @@ use App\Modules\Mastodon\DTO\Result\MastodonStatusContextResultDTO;
 use App\Modules\Mastodon\DTO\Result\MastodonTagTimelineResultDTO;
 use App\Modules\Mastodon\Parser\Contracts\MastodonParserApplicationServiceInterface;
 use App\Modules\Mastodon\Search\Contracts\MastodonSearchApplicationServiceInterface;
+use App\Modules\Mastodon\Support\MastodonModuleConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Mockery;
 use Tests\Feature\Controllers\Concerns\CreatesPaidUser;
 use Tests\TestCase;
@@ -25,6 +28,36 @@ use Tests\TestCase;
 class MastodonControllerIsolationTest extends TestCase
 {
     use CreatesPaidUser, RefreshDatabase;
+
+    public function test_mastodon_page_search_and_analytics_use_the_configured_defaults_and_limit(): void
+    {
+        config()->set('osint.mastodon', [
+            'search_limit_default' => 3, 'search_limit_max' => 7, 'default_type' => 'accounts',
+        ]);
+        app()->forgetInstance(MastodonModuleConfig::class);
+        $this->mock(MastodonGatewayInterface::class)->shouldReceive('search')->once()
+            ->with(['q' => 'news', 'limit' => 3, 'offset' => 0, 'type' => 'accounts'])
+            ->andReturn(['accounts' => []]);
+
+        $this->actingAs($this->paidUser())->get(route('mastodon'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('Mastodon')
+                ->where('searchLimits.default', 3)
+                ->where('searchLimits.max', 7)
+                ->where('searchDefaults.type', 'accounts'));
+
+        $this->getJson(route('mastodon.search.index', ['q' => 'news']))
+            ->assertOk()->assertJsonPath('data.pagination.type', 'accounts');
+        $this->getJson(route('mastodon.search.index', ['q' => 'news', 'limit' => 8]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
+        $this->getJson(route('mastodon.analytics.summary', ['target' => 'news', 'limit' => 8]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
+    }
+
+    public function test_invalid_mastodon_search_type_falls_back_to_statuses(): void
+    {
+        $this->assertSame('statuses', MastodonModuleConfig::fromArray(['default_type' => 'invalid'])->defaultType());
+    }
 
     public function test_mastodon_search_controller_returns_service_payload(): void
     {

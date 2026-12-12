@@ -9,6 +9,8 @@ use Closure;
 
 interface TelegramGatewayInterface
 {
+    public const MAX_MESSAGES_PER_PAGE = 100;
+
     public const DEFAULT_COMMENTS_LIMIT = 20;
 
     public const INITIAL_COMMENTS_OFFSET_ID = 0;

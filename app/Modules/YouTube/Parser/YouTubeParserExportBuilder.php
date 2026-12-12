@@ -35,6 +35,7 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
         $comments = is_array($payload['commentsIndex'] ?? null) ? $payload['commentsIndex'] : [];
         $replies = is_array($payload['repliesIndex'] ?? null) ? $payload['repliesIndex'] : [];
         $videoId = (string) ($payload['videoId'] ?? '');
+        [$firstPublishedAt, $lastPublishedAt] = $this->publishedAtBounds($comments, $replies);
 
         return new SheetDefinition(
             title: (string) __('exports.youtube.sheets.summary'),
@@ -50,8 +51,8 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
                 [(string) __('exports.youtube.summary.comments_with_replies'), $this->countCommentsWithReplies($comments)],
                 [(string) __('exports.youtube.summary.total_comment_likes'), $this->sumIntField($comments, 'likeCount')],
                 [(string) __('exports.youtube.summary.total_reply_likes'), $this->sumIntField($replies, 'likeCount')],
-                [(string) __('exports.youtube.summary.first_published_at'), $this->firstPublishedAt($comments, $replies)],
-                [(string) __('exports.youtube.summary.last_published_at'), $this->lastPublishedAt($comments, $replies)],
+                [(string) __('exports.youtube.summary.first_published_at'), $firstPublishedAt],
+                [(string) __('exports.youtube.summary.last_published_at'), $lastPublishedAt],
                 [(string) __('exports.youtube.summary.generated_at'), Carbon::now($this->config->timezone())->toDateTimeString()],
             ],
             columnWidths: [
@@ -181,11 +182,13 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
     {
         $authors = [];
 
-        foreach ([...$comments, ...$replies] as $item) {
-            $key = trim((string) ($item['authorChannelUrl'] ?? $item['author'] ?? ''));
+        foreach ([$comments, $replies] as $items) {
+            foreach ($items as $item) {
+                $key = trim((string) ($item['authorChannelUrl'] ?? $item['author'] ?? ''));
 
-            if ($key !== '') {
-                $authors[$key] = true;
+                if ($key !== '') {
+                    $authors[$key] = true;
+                }
             }
         }
 
@@ -225,51 +228,34 @@ class YouTubeParserExportBuilder implements YouTubeParserExportBuilderInterface
     /**
      * @param  array<int, array<string, mixed>>  $comments
      * @param  array<int, array<string, mixed>>  $replies
+     * @return array{string, string}
      */
-    private function firstPublishedAt(array $comments, array $replies): string
+    private function publishedAtBounds(array $comments, array $replies): array
     {
-        return $this->publishedAtBoundary([...$comments, ...$replies], true);
-    }
+        $first = $last = null;
+        foreach ([$comments, $replies] as $items) {
+            foreach ($items as $item) {
+                $value = trim((string) ($item['publishedAt'] ?? ''));
+                if ($value === '') {
+                    continue;
+                }
 
-    /**
-     * @param  array<int, array<string, mixed>>  $comments
-     * @param  array<int, array<string, mixed>>  $replies
-     */
-    private function lastPublishedAt(array $comments, array $replies): string
-    {
-        return $this->publishedAtBoundary([...$comments, ...$replies], false);
-    }
+                try {
+                    $publishedAt = Carbon::parse($value, $this->config->timezone());
+                } catch (\Throwable) {
+                    continue;
+                }
 
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function publishedAtBoundary(array $items, bool $first): string
-    {
-        $timestamps = [];
-
-        foreach ($items as $item) {
-            $value = trim((string) ($item['publishedAt'] ?? ''));
-
-            if ($value === '') {
-                continue;
-            }
-
-            try {
-                $timestamps[] = Carbon::parse($value, $this->config->timezone());
-            } catch (\Throwable) {
+                if ($first === null || $publishedAt < $first) {
+                    $first = $publishedAt;
+                }
+                if ($last === null || $publishedAt >= $last) {
+                    $last = $publishedAt;
+                }
             }
         }
 
-        if ($timestamps === []) {
-            return '';
-        }
-
-        usort(
-            $timestamps,
-            static fn (Carbon $left, Carbon $right): int => $left->getTimestamp() <=> $right->getTimestamp()
-        );
-
-        return ($first ? reset($timestamps) : end($timestamps))?->toDateTimeString() ?? '';
+        return [$first?->toDateTimeString() ?? '', $last?->toDateTimeString() ?? ''];
     }
 
     private function videoUrl(string $videoId): string

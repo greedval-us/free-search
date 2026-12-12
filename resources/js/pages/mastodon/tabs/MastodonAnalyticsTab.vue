@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { Tags } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import AnalyticsActionEmptyState from '@/components/ui/analytics/AnalyticsActionEmptyState.vue';
@@ -28,16 +29,18 @@ import type {
     MastodonAccount,
     MastodonAnalyticsPayload,
     MastodonHashtag,
+    MastodonPageProps,
 } from '../types';
 
 type AnalyticsMode = 'account' | 'hashtag';
 
 const { t, locale } = useI18n();
+const { searchLimits } = usePage<MastodonPageProps>().props;
 
 const form = ref({
     mode: 'account' as AnalyticsMode,
     target: '',
-    limit: 10,
+    limit: searchLimits.default,
     pages: 3,
     dateFrom: '',
     dateTo: '',
@@ -80,6 +83,9 @@ const clampNumber = (
     return Math.min(max, Math.max(min, Math.trunc(value)));
 };
 
+const clampLimit = (value: number) =>
+    clampNumber(value, 1, searchLimits.max, searchLimits.default);
+
 const readRepeatBoolean = (value: string): boolean | null => {
     if (value === '1' || value === 'true') {
         return true;
@@ -97,6 +103,7 @@ const runAnalytics = async () => {
         return;
     }
 
+    form.value.limit = clampLimit(form.value.limit);
     loading.value = true;
     error.value = null;
 
@@ -181,7 +188,7 @@ onMounted(() => {
     }
 
     if (limit !== null) {
-        form.value.limit = clampNumber(limit, 1, 20, 10);
+        form.value.limit = clampLimit(limit);
     }
 
     if (pages !== null) {
@@ -455,11 +462,9 @@ const hashtagProfileStats = computed(() =>
                         v-model.number="form.limit"
                         type="number"
                         min="1"
-                        max="20"
+                        :max="searchLimits.max"
                         class="intel-input"
-                        @change="
-                            form.limit = clampNumber(form.limit, 1, 20, 10)
-                        "
+                        @change="form.limit = clampLimit(form.limit)"
                     />
                 </label>
 

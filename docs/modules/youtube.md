@@ -25,6 +25,10 @@ Search video route throttled; comments/Analytics/Parser paid capabilities защ
 
 `YOUTUBE_DATA_API_KEY` обязателен. Endpoint/retry/timeout находятся в `config/services.php`; module limits/periods — `config/osint/youtube.php` (`OSINT_YOUTUBE_*`). Defaults: search max 10, parser comments max 100, analytics periods 1/3/7 days.
 
+Для поиска `OSINT_YOUTUBE_SEARCH_LIMIT_DEFAULT` и `OSINT_YOUTUBE_SEARCH_LIMIT_MAX` задают размер страницы по умолчанию и максимум. Для комментариев действуют `OSINT_YOUTUBE_PARSER_COMMENTS_LIMIT_DEFAULT` и `OSINT_YOUTUBE_PARSER_COMMENTS_LIMIT_MAX`. Максимум ограничен 50 результатами поиска или 100 комментариями, значение по умолчанию не превышает максимум. Фоновый парсер запрашивает страницы комментариев и ответов с этим максимумом и продолжает сбор по токену следующей страницы.
+
+Интерфейс получает лимиты через Inertia `searchLimits` и `analyticsLimits`. Дозагрузка использует параметры последнего успешного поиска. Изменения формы вступают в силу при новом поиске. В аналитике список периодов задаёт `analytics_period_days`, исходный период — `OSINT_YOUTUBE_ANALYTICS_DEFAULT_PERIOD_DAYS`, а максимальный диапазон дат с учётом обоих граничных дней — `OSINT_YOUTUBE_ANALYTICS_CUSTOM_RANGE_MAX_DAYS`.
+
 ## Beta limitations
 
 API quota, disabled comments, deleted/private content и pagination влияют на полноту. Analytics строится только из данных, доступных Data API; это не YouTube Studio analytics. Excel/JSON доступен только для completed/stopped runs.

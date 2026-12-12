@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { onMounted } from 'vue';
 import IntelAdvancedFilters from '@/components/ui/IntelAdvancedFilters.vue';
 import SearchTabLayout from '@/components/ui/search/SearchTabLayout.vue';
@@ -11,9 +12,11 @@ import {
 } from '@/composables/useRepeatQuery';
 import BlueskySearchResults from '../components/BlueskySearchResults.vue';
 import { useBlueskySearch } from '../composables/useBlueskySearch';
+import type { BlueskyPageProps } from '../types';
 import { BlueskySearchSort, BlueskySearchType } from '../types';
 
 const { t, locale } = useI18n();
+const page = usePage<BlueskyPageProps>();
 
 const searchTypes = BlueskySearchType;
 const searchSorts = BlueskySearchSort;
@@ -48,7 +51,7 @@ const {
     loadActorPosts,
     loadActorFollowers,
     loadActorFollows,
-} = useBlueskySearch(t, locale);
+} = useBlueskySearch(t, locale, page.props);
 
 onMounted(() => {
     const params = getRepeatQueryParams();
@@ -343,7 +346,7 @@ onMounted(() => {
         <template #footer>
             <div v-if="hasMore" class="mt-4 flex justify-center">
                 <button
-                    :disabled="loadingMore"
+                    :disabled="loading || loadingMore"
                     class="cursor-pointer rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
                     @click="runSearch(true)"
                 >

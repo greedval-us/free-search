@@ -43,6 +43,8 @@ final class SearxngSearchClient implements SearxngSearchClientInterface
             return new NewsSearchResultDTO([], $coverage);
         }
         $endpoint = $this->endpoint();
+        // Web visibility needs distinct URLs even when syndicated pages share their text.
+        $index = $this->deduplicator->newIndex(byContent: ! in_array('general', $options->categories, true));
         $items = $seenPages = $suggestions = $corrections = $answers = $infoboxes = [];
         $position = 0;
 
@@ -124,10 +126,8 @@ final class SearxngSearchClient implements SearxngSearchClientInterface
                 break;
             }
             $seenPages[$fingerprint] = true;
-            // Distinct web URLs must reach visibility analysis with their own ordinal,
-            // even when syndicated pages share the same title and snippet.
-            $items = $this->deduplicator->deduplicate([...$items, ...$pageItems],
-                byContent: ! in_array('general', $options->categories, true));
+            $index->add($pageItems);
+            $items = $index->mentions();
             if (count($items) >= $this->config->maxMentions()) {
                 $coverage['stopReason'] = 'result_limit';
                 break;
@@ -164,10 +164,7 @@ final class SearxngSearchClient implements SearxngSearchClientInterface
         if (! in_array($safeSearch, NewsSearchInputPolicy::SAFE_SEARCH_LEVELS, true)) {
             throw ValidationException::withMessages(['safeSearch' => __('news_media_intel.errors.invalid_options')]);
         }
-        $available = (array) config('osint.news_media_intel.searxng.available_engines', [
-            'news' => ['google news', 'bing news', 'duckduckgo news', 'brave.news'],
-            'general' => ['google', 'bing', 'duckduckgo', 'brave'],
-        ]);
+        $available = (array) config('osint.news_media_intel.searxng.available_engines', []);
         $allowedEngines = [];
         foreach ($categories as $category) {
             $allowedEngines = [...$allowedEngines, ...(is_array($available[$category] ?? null) ? $available[$category] : [])];

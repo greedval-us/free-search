@@ -6,6 +6,11 @@ import type {
 
 export type BlueskyTabValue = 'search' | 'analytics' | 'parser' | 'reports';
 
+export type BlueskyPageProps = {
+    searchLimits: { default: number; max: number };
+    searchDefaults: { type: BlueskySearchType; sort: BlueskySearchSort };
+};
+
 export type BlueskyParserStage = ParserStage<
     'profile' | 'feed' | 'followers' | 'follows' | 'interactions'
 >;
@@ -128,7 +133,6 @@ export type BlueskySearchForm = {
     q: string;
     type: BlueskySearchType;
     limit: number;
-    cursor: string;
     sort: BlueskySearchSort;
     language: string;
     author: string;

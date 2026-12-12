@@ -18,6 +18,8 @@ class TelegramAnalyticsAudienceCalculator
      *     returningAuthors: int,
      *     topAuthorShare: float,
      *     top5AuthorsShare: float,
+     *     topAuthorsShare: float,
+     *     topAuthorsLimit: int,
      *     concentrationIndex: float,
      *     mostActiveHours: array<int, array{hour: int, label: string, messages: int}>
      * }
@@ -44,7 +46,8 @@ class TelegramAnalyticsAudienceCalculator
 
         $topAuthorMessages = $messagesByAuthors[0] ?? 0;
         $topAuthorsShareLimit = $this->topAuthorsShareLimit();
-        $top5AuthorsMessages = array_sum(array_slice($messagesByAuthors, 0, $topAuthorsShareLimit));
+        $top5AuthorsMessages = array_sum(array_slice($messagesByAuthors, 0, 5));
+        $topAuthorsMessages = array_sum(array_slice($messagesByAuthors, 0, $topAuthorsShareLimit));
         $safeTotalMessages = max(1, $totalMessages);
         $concentration = 0.0;
 
@@ -73,6 +76,8 @@ class TelegramAnalyticsAudienceCalculator
             'returningAuthors' => $returningAuthors,
             'topAuthorShare' => round(($topAuthorMessages / $safeTotalMessages) * 100, 1),
             'top5AuthorsShare' => round(($top5AuthorsMessages / $safeTotalMessages) * 100, 1),
+            'topAuthorsShare' => round(($topAuthorsMessages / $safeTotalMessages) * 100, 1),
+            'topAuthorsLimit' => $topAuthorsShareLimit,
             'concentrationIndex' => round($concentration, 4),
             'mostActiveHours' => array_slice($mostActiveHours, 0, $this->mostActiveHoursLimit()),
         ];

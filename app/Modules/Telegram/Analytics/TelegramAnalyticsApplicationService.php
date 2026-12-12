@@ -86,7 +86,8 @@ class TelegramAnalyticsApplicationService implements TelegramAnalyticsApplicatio
         $keyword = trim((string) ($params->keyword ?? ''));
 
         return implode(':', [
-            'telegram_analytics_summary_v1',
+            'telegram_analytics_summary_v2',
+            $this->config->analyticsAudienceTopAuthorsShareLimit(),
             $chatUsername,
             $priority,
             sha1($keyword),

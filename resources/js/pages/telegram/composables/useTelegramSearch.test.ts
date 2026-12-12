@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTelegramSearch } from './useTelegramSearch';
 
+const limits = { default: 20, max: 100, commentsDefault: 9 };
+
 const fetchRequest =
     vi.fn<(url: string, options: RequestInit) => Promise<Response>>();
 
@@ -34,11 +36,26 @@ describe('useTelegramSearch', () => {
 
     afterEach(() => vi.unstubAllGlobals());
 
+    it('uses the server default and accepts the full configured message range', async () => {
+        const search = useTelegramSearch((key) => key, {
+            ...limits,
+            default: 67,
+            max: 79,
+        });
+        expect(search.form.limit).toBe(67);
+        search.form.chatUsername = '@public_channel';
+        search.form.limit = 123;
+        fetchRequest.mockResolvedValueOnce(searchResponse(0, null));
+        await search.searchMessages();
+        expect(requestedUrl(0).searchParams.get('limit')).toBe('79');
+        expect(search.form.limit).toBe(79);
+    });
+
     it('sends the original filters and API cursor when loading the next page', async () => {
         fetchRequest.mockResolvedValueOnce(searchResponse(0, 42));
         fetchRequest.mockResolvedValueOnce(searchResponse(42, null));
         fetchRequest.mockResolvedValueOnce(searchResponse(0, null));
-        const search = useTelegramSearch((key) => key);
+        const search = useTelegramSearch((key) => key, limits);
         Object.assign(search.form, {
             chatUsername: ' @public_channel ',
             q: ' A & B ',
@@ -98,7 +115,7 @@ describe('useTelegramSearch', () => {
         fetchRequest.mockResolvedValueOnce(searchResponse(0, null));
         fetchRequest.mockResolvedValueOnce(searchResponse(0, 5));
         fetchRequest.mockResolvedValueOnce(searchResponse(5, null));
-        const search = useTelegramSearch((key) => key);
+        const search = useTelegramSearch((key) => key, limits);
         search.form.chatUsername = ' @public_channel ';
         await search.searchMessages();
 
@@ -116,7 +133,7 @@ describe('useTelegramSearch', () => {
                 chatUsername: '@public_channel',
                 postId: '42',
                 offsetId,
-                limit: '20',
+                limit: '9',
             });
             expect(fetchRequest.mock.calls[index][1].method).toBe('GET');
         }
@@ -129,7 +146,7 @@ describe('useTelegramSearch', () => {
     it('does not issue another page request while one is loading or after the cursor ends', async () => {
         fetchRequest.mockResolvedValueOnce(searchResponse(0, 42));
         fetchRequest.mockImplementation(async () => searchResponse(42, null));
-        const search = useTelegramSearch((key) => key);
+        const search = useTelegramSearch((key) => key, limits);
         search.form.chatUsername = '@public_channel';
         await search.searchMessages();
 
@@ -155,7 +172,7 @@ describe('useTelegramSearch', () => {
                 { status: 422 }
             )
         );
-        const search = useTelegramSearch((key) => key);
+        const search = useTelegramSearch((key) => key, limits);
         search.form.chatUsername = '@public_channel';
         search.form.fromUsername = '123456789';
 
@@ -171,7 +188,7 @@ describe('useTelegramSearch', () => {
     it('keeps an unavailable message total distinct from a known total of zero', async () => {
         fetchRequest.mockResolvedValueOnce(searchResponse(0, null, null));
         fetchRequest.mockResolvedValueOnce(searchResponse(0, null, 0));
-        const search = useTelegramSearch((key) => key);
+        const search = useTelegramSearch((key) => key, limits);
         search.form.chatUsername = '@public_channel';
         search.form.dateFrom = '2026-11-01';
 

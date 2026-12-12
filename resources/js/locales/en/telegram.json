@@ -277,7 +277,8 @@
             "singleMessageAuthors": "Single-message authors",
             "returningAuthors": "Returning authors",
             "topAuthorShare": "Top author share",
-            "top5AuthorsShare": "Top 5 authors share",
+            "topAuthorsShare": "Share of messages from the top {count}",
+            "legacyTopAuthorsShare": "Share of messages from top authors",
             "concentrationIndex": "Concentration index"
         },
         "charts": {

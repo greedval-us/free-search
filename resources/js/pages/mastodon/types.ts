@@ -6,6 +6,11 @@ import type {
 
 export type MastodonTabValue = 'search' | 'analytics' | 'parser' | 'reports';
 
+export type MastodonPageProps = {
+    searchLimits: { default: number; max: number };
+    searchDefaults: { type: MastodonSearchType };
+};
+
 export type MastodonParserStage = ParserStage<'statuses' | 'comments'>;
 
 type MastodonParserCounts = {

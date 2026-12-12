@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import ModulePage from '@/components/ui/ModulePage.vue';
 import { YOUTUBE_TABS } from './youtube/tabs';
+import type { YouTubePageProps } from './youtube/types';
+
+defineProps<YouTubePageProps>();
 
 defineOptions({
     layout: {
