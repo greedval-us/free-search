@@ -55,7 +55,7 @@ final class SeoAuditHttpFetcher implements SeoAuditHttpFetcherInterface
             $status = $response->status();
             $location = $response->header('Location');
 
-            if (! in_array($status, [301, 302, 303, 307, 308], true) || ! is_string($location) || $location === '') {
+            if (! in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
                 return [
                     'url' => $currentUrl,
                     'status' => $status,

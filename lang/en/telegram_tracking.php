@@ -20,7 +20,7 @@ return [
         'pagination_stalled' => 'Collection was interrupted. We will retry automatically.',
         'account_unavailable' => 'This account cannot start tracking.',
         'finished' => 'This tracking has ended. Create a new task.',
-        'renew_too_early' => 'Renewal is available during the last seven days before expiry.',
+        'renew_too_early' => 'You can renew during the :days-day period before expiry.',
         'invalid_action' => 'Unsupported tracking action.',
     ],
     'export' => [

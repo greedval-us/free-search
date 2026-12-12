@@ -32,15 +32,15 @@ class TelegramAnalyticsFunnelCalculator
 
         $viewed = array_values(array_filter(
             $candidates,
-            static fn (array $candidate): bool => ((int) ($candidate['views'] ?? 0)) >= $viewThreshold
+            static fn (array $candidate): bool => $candidate['views'] >= $viewThreshold
         ));
         $interacted = array_values(array_filter(
             $viewed,
-            static fn (array $candidate): bool => ((int) ($candidate['interactions'] ?? 0)) >= $interactionThreshold
+            static fn (array $candidate): bool => $candidate['interactions'] >= $interactionThreshold
         ));
         $reacted = array_values(array_filter(
             $interacted,
-            static fn (array $candidate): bool => ((int) ($candidate['reactions'] ?? 0)) >= $reactionThreshold
+            static fn (array $candidate): bool => $candidate['reactions'] >= $reactionThreshold
         ));
 
         $stages = [
@@ -50,11 +50,11 @@ class TelegramAnalyticsFunnelCalculator
             ['key' => 'reactions', 'value' => count($reacted)],
         ];
 
-        $start = (int) ($stages[0]['value'] ?? 0);
+        $start = $messages;
         $previous = $start;
 
         foreach ($stages as $index => $stage) {
-            $value = (int) ($stage['value'] ?? 0);
+            $value = $stage['value'];
 
             if ($index === 0) {
                 $stages[$index]['conversionFromPrevious'] = 100.0;

@@ -145,14 +145,14 @@ class TelegramService implements TelegramGatewayInterface
                 return null;
             }
 
-            $downloadInfo = $client->getDownloadInfo($media);
-            if (! is_array($downloadInfo) || empty($downloadInfo)) {
+            $download = Arr::only($client->getDownloadInfo($media), ['name', 'ext']);
+            if ($download === []) {
                 return null;
             }
 
             return [
                 'downloadToFile' => static fn (string $path): string => $client->downloadToFile($media, $path),
-                'download' => Arr::only($downloadInfo, ['name', 'ext']),
+                'download' => $download,
             ];
         } catch (PublicException $e) {
             throw $e;

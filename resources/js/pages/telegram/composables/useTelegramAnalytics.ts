@@ -6,7 +6,14 @@ import { report, summary } from '@/routes/telegram/analytics';
 import { customRangeError, shiftDate } from '../date-range';
 import type { TelegramAnalyticsSummary, TelegramPageProps } from '../types';
 
-export type ScorePriority = 'balanced' | 'reach' | 'discussion' | 'virality';
+export type ScorePriority = TelegramAnalyticsSummary['score']['priority'];
+
+export const scorePriorityLabel = (t: Translate, priority: ScorePriority) => {
+    const key = `telegram.analytics.priority.${priority}`;
+    const label = t(key);
+
+    return label === key ? priority : label;
+};
 
 export type TelegramAnalyticsForm = {
     chatUsername: string;
@@ -16,13 +23,6 @@ export type TelegramAnalyticsForm = {
     dateTo: string;
     scorePriority: ScorePriority;
 };
-
-const PRIORITIES: readonly ScorePriority[] = [
-    'balanced',
-    'reach',
-    'discussion',
-    'virality',
-];
 
 const extractYmdFromIso = (value: string | null | undefined): string | null => {
     if (!value) {
@@ -45,7 +45,7 @@ export const useTelegramAnalytics = (
         periodDays: limits.defaultPeriodDays,
         dateFrom: '',
         dateTo: '',
-        scorePriority: 'balanced' as ScorePriority,
+        scorePriority: limits.defaultScorePriority,
     });
 
     const loading = ref(false);
@@ -134,8 +134,9 @@ export const useTelegramAnalytics = (
     };
 
     const setPriority = (priority: string) => {
-        form.scorePriority =
-            PRIORITIES.find((value) => value === priority) ?? 'balanced';
+        form.scorePriority = limits.scorePriorities.includes(priority)
+            ? priority
+            : limits.defaultScorePriority;
     };
 
     const loadAnalytics = async () => {
@@ -216,7 +217,7 @@ export const useTelegramAnalytics = (
 
     return {
         periods,
-        PRIORITIES,
+        priorities: limits.scorePriorities,
         form,
         loading,
         error,

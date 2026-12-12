@@ -106,9 +106,7 @@ class AppUserResource extends ModelResource
     protected function beforeUpdating(DataWrapperContract $item): DataWrapperContract
     {
         $model = $item->getOriginal();
-        if ($model instanceof User && $model->id !== null) {
-            $this->beforeUpdateSnapshots[(int) $model->id] = $this->snapshotUser($model);
-        }
+        $this->beforeUpdateSnapshots[$model->id] = $this->snapshotUser($model);
 
         return $item;
     }
@@ -116,12 +114,8 @@ class AppUserResource extends ModelResource
     protected function afterUpdated(DataWrapperContract $item): DataWrapperContract
     {
         $model = $item->getOriginal();
-        if (! $model instanceof User || $model->id === null) {
-            return $item;
-        }
-
-        $before = $this->beforeUpdateSnapshots[(int) $model->id] ?? null;
-        unset($this->beforeUpdateSnapshots[(int) $model->id]);
+        $before = $this->beforeUpdateSnapshots[$model->id] ?? null;
+        unset($this->beforeUpdateSnapshots[$model->id]);
         if ($before === null) {
             return $item;
         }
@@ -139,14 +133,14 @@ class AppUserResource extends ModelResource
 
         AdminAuditLog::query()->create([
             'actor_admin_id' => $adminUser?->id,
-            'actor_admin_name' => $adminUser?->name ?? $adminUser?->email,
+            'actor_admin_name' => $adminUser->name ?? $adminUser?->email,
             'target_type' => 'user',
             'target_id' => (int) $model->id,
             'action' => 'user.updated',
             'changes' => $changes,
             'meta' => [
                 'source' => 'moonshine',
-                'ip' => request()?->ip(),
+                'ip' => request()->ip(),
             ],
             'created_at' => now(),
         ]);
@@ -159,12 +153,13 @@ class AppUserResource extends ModelResource
      */
     private function snapshotUser(User $user): array
     {
+        $user->loadMissing('activeSubscription');
         $snapshot = [];
 
         foreach (self::AUDIT_FIELDS as $field) {
             $value = match ($field) {
                 'subscription_plan' => $user->currentPlan()->value,
-                'subscription_ends_at' => $user->activeSubscription()->first()?->ends_at,
+                'subscription_ends_at' => $user->activeSubscription?->ends_at,
                 default => $user->{$field} ?? null,
             };
 

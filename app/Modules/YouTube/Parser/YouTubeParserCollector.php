@@ -53,7 +53,6 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
     }
 
     /**
-     * @param  array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function advanceComments(YouTubeParserStateDTO $state): array
@@ -130,7 +129,6 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
     }
 
     /**
-     * @param  array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function advanceReplies(YouTubeParserStateDTO $state): array
@@ -196,7 +194,6 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
     }
 
     /**
-     * @param  array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function finish(YouTubeParserStateDTO $state): array

@@ -50,7 +50,7 @@ final readonly class BlueskySearchQueryDTO
             'limit' => $this->limit,
             'cursor' => $this->postsCursor ?? $this->cursor,
             'sort' => $this->sort,
-        ], fn (mixed $value): bool => $value !== null && $value !== '');
+        ], static fn (int|string $value): bool => $value !== '');
     }
 
     /**
@@ -62,6 +62,6 @@ final readonly class BlueskySearchQueryDTO
             'q' => $this->query,
             'limit' => $this->limit,
             'cursor' => $this->actorsCursor ?? $this->cursor,
-        ], fn (mixed $value): bool => $value !== null && $value !== '');
+        ], static fn (int|string $value): bool => $value !== '');
     }
 }

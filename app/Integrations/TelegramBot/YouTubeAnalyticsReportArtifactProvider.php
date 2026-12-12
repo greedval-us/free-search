@@ -2,9 +2,10 @@
 
 namespace App\Integrations\TelegramBot;
 
+use App\Models\ScheduledReport;
 use App\Models\YouTubeAnalyticsReport;
-use Illuminate\Database\Eloquent\Model;
 
+/** @extends FeatureReportArtifactProvider<YouTubeAnalyticsReport> */
 final readonly class YouTubeAnalyticsReportArtifactProvider extends FeatureReportArtifactProvider
 {
     public function key(): string
@@ -27,18 +28,8 @@ final readonly class YouTubeAnalyticsReportArtifactProvider extends FeatureRepor
         return 'youtube-analytics';
     }
 
-    protected function view(Model $report): string
+    protected function view(ScheduledReport $report): string
     {
         return 'reports.youtube.analytics';
-    }
-
-    protected function listingColumns(): array
-    {
-        return ['id', 'schedule_id', 'channel_input', 'date_from', 'date_to'];
-    }
-
-    protected function label(Model $report): string
-    {
-        return $report->channel_input.' / '.$this->periodLabel($report);
     }
 }

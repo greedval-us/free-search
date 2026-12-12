@@ -6,7 +6,20 @@ use App\Support\Access\Enums\AccountPlan;
 
 final class TrackingConfig
 {
+    public const QUERY_COLUMN_LENGTH = 120;
+
     private const MAX_PAGE_SIZE = 100;
+
+    /** @return array{keyword_min_length: int, keyword_max_length: int} */
+    public function keywordLimits(): array
+    {
+        $max = min(self::QUERY_COLUMN_LENGTH, $this->integer('keyword_max_length'));
+
+        return [
+            'keyword_min_length' => min($max, $this->integer('keyword_min_length')),
+            'keyword_max_length' => $max,
+        ];
+    }
 
     public function pageSize(): int
     {

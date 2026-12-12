@@ -147,6 +147,30 @@ class ReportScheduleContractTest extends TestCase
     }
 
     #[DataProvider('modules')]
+    public function test_a_failed_redispatch_preserves_the_pending_job_and_its_attempt_budget(string $serviceName, string $modelName, string $config, array $targets): void
+    {
+        config()->set($config.'.queue.connection', 'database');
+        $user = User::factory()->create();
+        $service = app('App\\Modules\\'.$serviceName);
+        $schedule = $service->create($user, $targets + ['name' => 'Retry', 'interval' => '1', 'send_time' => '09:00', 'timezone' => 'UTC']);
+        $scheduler = app('App\\Modules\\'.str_replace('ScheduleService', 'Scheduler', $serviceName));
+        Bus::shouldReceive('dispatch')->once()->andReturn(null);
+        Bus::shouldReceive('dispatch')->once()->andThrow(new RuntimeException('Queue offline'));
+        $service->runNow($user, $schedule->id);
+        $original = $schedule->reports()->sole();
+        $this->assertNotNull($original->lease_token);
+
+        $this->travel(config($config.'.lease_seconds') + 1)->seconds();
+        $this->assertSame(0, $scheduler->dispatch());
+        $report = $original->fresh();
+        $this->assertSame($original->lease_token, $report->lease_token);
+        $this->assertNull($report->lease_until);
+        $this->assertSame(0, $report->attempt_count);
+        $this->assertTrue($report->available_at->isFuture());
+        $this->assertSame(0, $scheduler->dispatch([$original->id]));
+    }
+
+    #[DataProvider('modules')]
     public function test_foreign_schedules_cannot_be_changed_or_deleted(string $serviceName, string $modelName, string $config, array $targets): void
     {
         config()->set($config.'.queue.connection', 'database');

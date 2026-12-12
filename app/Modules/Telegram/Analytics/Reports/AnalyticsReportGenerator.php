@@ -7,6 +7,7 @@ use App\Models\TelegramAnalyticsReport;
 use App\Modules\Telegram\Analytics\Contracts\TelegramAnalyticsApplicationServiceInterface;
 use App\Modules\Telegram\Analytics\Reports\Events\AnalyticsReportCompleted;
 use App\Modules\Telegram\DTO\Request\TelegramAnalyticsParamsDTO;
+use App\Modules\Telegram\Support\TelegramScoreProfiles;
 use App\Support\Reports\Scheduling\ReportGenerationQuota;
 use App\Support\Reports\Scheduling\SocialReportGenerator;
 use Carbon\Carbon;
@@ -29,7 +30,7 @@ final readonly class AnalyticsReportGenerator extends SocialReportGenerator
 
         return $this->analytics->buildSummary(
             $report->user_id,
-            new TelegramAnalyticsParamsDTO($report->target(), 'balanced', null),
+            new TelegramAnalyticsParamsDTO($report->target(), TelegramScoreProfiles::DEFAULT_PRIORITY, null),
             Carbon::instance($report->date_from)->setTimezone($timezone),
             Carbon::instance($report->date_to)->setTimezone($timezone),
         )->data;

@@ -32,7 +32,7 @@ class DashboardModuleRegistry
 
     public function resolveFromRouteName(string $routeName): ?string
     {
-        $prefix = explode('.', $routeName)[0] ?? '';
+        $prefix = explode('.', $routeName)[0];
 
         if (! $this->isSupported($prefix)) {
             return null;

@@ -113,8 +113,9 @@ final readonly class TrackingService
 
     private function renew(TelegramTracking $task): void
     {
-        if (! $task->canRenew($this->config->integer('renewal_window_days'))) {
-            throw new TrackingException('renew_too_early');
+        $windowDays = $this->config->integer('renewal_window_days');
+        if (! $task->canRenew($windowDays)) {
+            throw new TrackingException('renew_too_early', replace: ['days' => $windowDays]);
         }
         $task->update(['expires_at' => $task->expires_at->addMonthsNoOverflow($this->config->integer('duration_months'))]);
     }

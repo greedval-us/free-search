@@ -13,6 +13,11 @@ final class DomainLiteResultDTO implements ArrayPayloadable
         private readonly array $payload,
     ) {}
 
+    public function daysToExpiry(): ?int
+    {
+        return $this->payload['whois']['timing']['daysToExpiry'] ?? null;
+    }
+
     /**
      * @return array<string, mixed>
      */

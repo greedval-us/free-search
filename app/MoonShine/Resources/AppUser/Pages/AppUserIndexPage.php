@@ -76,7 +76,10 @@ final class AppUserIndexPage extends AdminIndexPage
             ),
             $this->customTag(
                 __('admin_panel.tags.paid_users'),
-                static fn (Builder $query): Builder => $query->whereHas('activeSubscription'),
+                static fn (Builder $query): Builder => $query->whereHas(
+                    'activeSubscription',
+                    static fn (Builder $subscription): Builder => $subscription->whereIn('plan', AccountPlan::paidValues()),
+                ),
                 'star',
             ),
             $this->customTag(
@@ -114,19 +117,11 @@ final class AppUserIndexPage extends AdminIndexPage
 
     private static function resolvePlan(mixed $value): string
     {
-        if (is_string($value) && \in_array($value, [
-            AccountPlan::Free->value,
-            AccountPlan::Plus->value,
-            AccountPlan::Pro->value,
-        ], true)) {
-            return $value;
-        }
-
         if ($value instanceof User) {
             return $value->currentPlan()->value;
         }
 
-        return AccountPlan::Free->value;
+        return AccountPlan::fromNullable(is_string($value) ? $value : null)->value;
     }
 
     private static function planBadge(mixed $value): string

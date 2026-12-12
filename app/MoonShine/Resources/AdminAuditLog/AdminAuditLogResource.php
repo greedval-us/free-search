@@ -12,7 +12,7 @@ use MoonShine\MenuManager\Attributes\Order;
 use MoonShine\Support\Attributes\Icon;
 
 /**
- * @extends ReadOnlyModelResource<AdminAuditLog, AdminAuditLogIndexPage, null, null>
+ * @extends ReadOnlyModelResource<AdminAuditLog, AdminAuditLogIndexPage>
  */
 #[Icon('shield-check')]
 #[Order(40)]

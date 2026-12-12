@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useTelegramAnalytics } from './useTelegramAnalytics';
+import {
+    scorePriorityLabel,
+    useTelegramAnalytics,
+} from './useTelegramAnalytics';
 
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 
@@ -13,15 +16,37 @@ const limits = {
     minPeriodDays: 1,
     maxPeriodDays: 7,
     defaultPeriodDays: 7,
+    scorePriorities: ['balanced', 'reach'],
+    defaultScorePriority: 'balanced',
 };
 describe('useTelegramAnalytics', () => {
     beforeEach(() => apiRequest.mockReset());
+
+    it('shows a custom profile name when no translation exists', () => {
+        expect(scorePriorityLabel((key) => key, 'comments')).toBe('comments');
+        expect(scorePriorityLabel(() => 'Охват', 'reach')).toBe('Охват');
+    });
     afterEach(() => vi.unstubAllGlobals());
+
+    it('uses the server scoring profiles when restoring saved searches', () => {
+        const analytics = useTelegramAnalytics(
+            (key) => key,
+            { ...limits, scorePriorities: ['balanced', 'comments'] },
+            () => 7
+        );
+
+        expect(analytics.priorities).toEqual(['balanced', 'comments']);
+        analytics.setPriority('comments');
+        expect(analytics.form.scorePriority).toBe('comments');
+        analytics.setPriority('reach');
+        expect(analytics.form.scorePriority).toBe('balanced');
+    });
 
     it('uses configured shortcuts and restores any permitted saved period', async () => {
         const analytics = useTelegramAnalytics(
             (key) => key,
             {
+                ...limits,
                 periodDays: [2, 3, 5],
                 minPeriodDays: 2,
                 maxPeriodDays: 5,

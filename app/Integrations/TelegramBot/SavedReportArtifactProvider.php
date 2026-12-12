@@ -2,6 +2,7 @@
 
 namespace App\Integrations\TelegramBot;
 
+use App\Models\ScheduledReport;
 use App\Models\User;
 use App\Modules\TelegramBot\Domain\Contracts\ScheduledReportArtifactProvider;
 use App\Modules\TelegramBot\Domain\DTO\BotDocument;
@@ -12,32 +13,43 @@ use App\Support\Reports\ReportsConfig;
 use App\Support\Reports\SavedReportRenderer;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
+/** @template TReport of ScheduledReport */
 abstract readonly class SavedReportArtifactProvider implements ScheduledReportArtifactProvider
 {
     protected const FORMATS = ['html', 'json'];
 
-    /** @return class-string<Model> */
+    /** @return class-string<TReport> */
     abstract protected function model(): string;
 
     abstract protected function filenamePrefix(): string;
 
-    abstract protected function label(Model $report): string;
+    /** @param TReport $report */
+    abstract protected function label(ScheduledReport $report): string;
 
-    abstract protected function view(Model $report): string;
+    /** @param TReport $report */
+    abstract protected function view(ScheduledReport $report): string;
 
     /** @return list<string> */
     abstract protected function listingColumns(): array;
 
-    public function __construct(private BotConfig $config, private TemporaryDocuments $files, private SavedReportRenderer $renderer, protected ReportsConfig $reportsConfig) {}
+    public function __construct(
+        private BotConfig $config,
+        private TemporaryDocuments $files,
+        private SavedReportRenderer $renderer,
+        protected ReportsConfig $reportsConfig,
+    ) {}
 
     final public function listing(int $userId, int $page): Paginator
     {
         return $this->query($userId)->with('schedule:id,timezone')->latest('id')
             ->simplePaginate($this->config->integer('page_size'), $this->listingColumns(), 'page', $page)
-            ->through(fn (Model $report): array => ['id' => $report->id, 'label' => $this->label($report), 'formats' => self::FORMATS]);
+            ->through(fn ($report): array => [
+                'id' => $report->id,
+                'label' => $this->label($report),
+                'formats' => self::FORMATS,
+            ]);
     }
 
     final public function document(int $userId, int $id, string $format, string $locale): BotDocument
@@ -46,7 +58,7 @@ abstract readonly class SavedReportArtifactProvider implements ScheduledReportAr
             throw new ArtifactUnavailable;
         }
         $report = $this->query($userId)->with('schedule:id,timezone')->find($id);
-        if ($report === null) {
+        if ($report === null || $report->data === null) {
             throw new ArtifactUnavailable;
         }
 
@@ -86,25 +98,27 @@ abstract readonly class SavedReportArtifactProvider implements ScheduledReportAr
         return true;
     }
 
+    /** @param Builder<TReport> $query */
     protected function constrainAccess(Builder $query, User $user): void {}
 
-    /** @return array<string, mixed> */
-    protected function viewData(Model $report): array
+    /**
+     * @param  TReport  $report
+     * @return array<string, mixed>
+     */
+    protected function viewData(ScheduledReport $report): array
     {
-        return ['report' => $report->data, 'generatedAt' => $report->completed_at?->setTimezone($this->timezone($report))->format($this->reportsConfig->generatedAtFormat())];
+        return [
+            'report' => $report->data,
+            'generatedAt' => $report->completed_at?->setTimezone($this->timezone($report))->format($this->reportsConfig->generatedAtFormat()),
+        ];
     }
 
-    protected function timezone(Model $report): string
+    protected function timezone(ScheduledReport $report): string
     {
-        return $report->schedule?->timezone ?? config('app.timezone');
+        return $report->schedule->timezone ?? config('app.timezone');
     }
 
-    protected function periodLabel(Model $report): string
-    {
-        return $report->date_from?->setTimezone($this->timezone($report))->format('d.m')
-            .'–'.$report->date_to?->setTimezone($this->timezone($report))->format('d.m.Y');
-    }
-
+    /** @return Builder<TReport> */
     private function query(int $userId, ?User $user = null): Builder
     {
         $model = $this->model();
@@ -119,6 +133,10 @@ abstract readonly class SavedReportArtifactProvider implements ScheduledReportAr
         return $query;
     }
 
+    /**
+     * @param  Builder<TReport>  $query
+     * @return Builder<TReport>
+     */
     private function constrainAutomatic(Builder $query, int $userId): Builder
     {
         return $query->whereHas('schedule', fn (Builder $schedule) => $schedule

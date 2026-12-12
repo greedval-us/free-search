@@ -31,7 +31,8 @@ class ScheduledBlueskyAnalytics
         }
         // Stored SQL timestamps retain whole seconds; publication timestamps can contain fractions.
         $to = $to->endOfSecond();
-        $profile = $this->profile($actor);
+        $deadline = $this->config->collectionDeadline();
+        $profile = $this->profile($actor, $deadline);
         $did = $profile['did'];
         $cursor = null;
         $seenCursors = [];
@@ -39,7 +40,7 @@ class ScheduledBlueskyAnalytics
         $pagesLoaded = 0;
         $maxPages = $this->config->integer('fetch_max_pages');
         for ($page = 0; $page < $maxPages; $page++) {
-            $payload = $this->gateway->getAuthorFeed($did, BlueskyModuleConfig::MAX_PAGE_SIZE, $cursor);
+            $payload = $this->gateway->getAuthorFeed($did, BlueskyModuleConfig::MAX_PAGE_SIZE, $cursor, $deadline);
             if (! isset($payload['feed']) || ! is_array($payload['feed']) || ! array_is_list($payload['feed'])) {
                 $this->invalidResponse();
             }
@@ -110,9 +111,9 @@ class ScheduledBlueskyAnalytics
         return $result;
     }
 
-    private function profile(string $actor): array
+    private function profile(string $actor, CarbonImmutable $deadline): array
     {
-        $payload = $this->gateway->getProfiles([$actor]);
+        $payload = $this->gateway->getProfiles([$actor], $deadline);
         if (! isset($payload['profiles']) || ! is_array($payload['profiles']) || ! array_is_list($payload['profiles'])) {
             $this->invalidResponse();
         }

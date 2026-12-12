@@ -83,40 +83,37 @@ class User extends Authenticatable implements MustVerifyEmail
         return (bool) $this->is_blocked;
     }
 
-    /**
-     * Get the request logs for the user.
-     */
+    /** @return HasMany<RequestLog, $this> */
     public function requestLogs(): HasMany
     {
         return $this->hasMany(RequestLog::class);
     }
 
-    /**
-     * Get saved user queries.
-     */
+    /** @return HasMany<UserSavedQuery, $this> */
     public function savedQueries(): HasMany
     {
         return $this->hasMany(UserSavedQuery::class);
     }
 
-    /**
-     * Get pinned modules for the user.
-     */
+    /** @return HasMany<UserModulePin, $this> */
     public function modulePins(): HasMany
     {
         return $this->hasMany(UserModulePin::class);
     }
 
+    /** @return HasMany<UserSubscription, $this> */
     public function subscriptions(): HasMany
     {
         return $this->hasMany(UserSubscription::class);
     }
 
+    /** @return HasMany<FeatureUsageDaily, $this> */
     public function featureUsageDaily(): HasMany
     {
         return $this->hasMany(FeatureUsageDaily::class);
     }
 
+    /** @return HasOne<UserSubscription, $this> */
     public function activeSubscription(): HasOne
     {
         $now = now();

@@ -24,7 +24,7 @@ final class BlueskyPostResourceRequest extends FormRequest
         ];
     }
 
-    public function uri(): string
+    public function postUri(): string
     {
         return trim((string) $this->validated('uri'));
     }

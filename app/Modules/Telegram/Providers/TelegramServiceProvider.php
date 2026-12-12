@@ -24,6 +24,7 @@ use App\Modules\Telegram\Tracking\Console\MaintainTracking;
 use App\Modules\Telegram\Tracking\Contracts\TrackingGateway;
 use App\Modules\Telegram\Tracking\MadelineTrackingGateway;
 use App\Support\Providers\BindingsServiceProvider;
+use App\Support\Reports\Scheduling\ReportMaintenance;
 use Illuminate\Support\Facades\Schedule;
 
 final class TelegramServiceProvider extends BindingsServiceProvider
@@ -32,7 +33,7 @@ final class TelegramServiceProvider extends BindingsServiceProvider
     {
         $this->commands([MaintainTracking::class, MaintainAnalyticsReports::class]);
         Schedule::command('telegram:tracking-maintain')->everyMinute()->withoutOverlapping();
-        Schedule::command('telegram:analytics-reports-maintain')->everyMinute()->withoutOverlapping();
+        ReportMaintenance::schedule('telegram:analytics-reports-maintain');
     }
 
     public function register(): void

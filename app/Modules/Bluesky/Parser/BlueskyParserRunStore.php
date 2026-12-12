@@ -21,6 +21,8 @@ final class BlueskyParserRunStore extends JsonRunStore
      */
     protected function initialState(int $userId, string $runId, array $context, string $now): array
     {
+        $data = new BlueskyParserAccumulator;
+
         return $this->buildInitialState(
             userId: $userId,
             runId: $runId,
@@ -38,29 +40,8 @@ final class BlueskyParserRunStore extends JsonRunStore
                 'interactionKind' => BlueskyParserInteractionKind::Likes->value,
                 'interactionCursor' => '',
             ],
-            stats: [
-                'processedPosts' => 0,
-                'processedAuthoredReplies' => 0,
-                'processedReceivedReplies' => 0,
-                'processedFollowers' => 0,
-                'processedFollows' => 0,
-                'processedReactions' => 0,
-            ],
-            data: [
-                'profile' => null,
-                'postIds' => [],
-                'authoredReplyIds' => [],
-                'receivedReplyIds' => [],
-                'followersIds' => [],
-                'followsIds' => [],
-                'reactionIds' => [],
-                'postsIndex' => [],
-                'authoredRepliesIndex' => [],
-                'receivedRepliesIndex' => [],
-                'followersIndex' => [],
-                'followsIndex' => [],
-                'reactionsIndex' => [],
-            ],
+            stats: $data->stats(),
+            data: $data->toArray(),
         );
     }
 }

@@ -34,8 +34,9 @@ class SubscriptionActivationToken extends Model
     protected static function booted(): void
     {
         static::creating(function (self $token): void {
-            $token->token = $token->token !== null && $token->token !== ''
-                ? self::normalizeToken($token->token)
+            $value = $token->getAttribute('token');
+            $token->token = is_string($value) && $value !== ''
+                ? self::normalizeToken($value)
                 : self::generateUniqueToken();
             $token->duration_days ??= self::DEFAULT_DURATION_DAYS;
             $token->expires_at ??= CarbonImmutable::now(config('app.timezone'))->addDays(self::VALID_FOR_DAYS);
@@ -55,11 +56,13 @@ class SubscriptionActivationToken extends Model
         return implode('-', str_split($normalized, 4));
     }
 
+    /** @return BelongsTo<User, $this> */
     public function usedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'used_by_user_id');
     }
 
+    /** @return BelongsTo<UserSubscription, $this> */
     public function usedSubscription(): BelongsTo
     {
         return $this->belongsTo(UserSubscription::class, 'used_subscription_id');

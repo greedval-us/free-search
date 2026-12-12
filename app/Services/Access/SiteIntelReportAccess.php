@@ -19,10 +19,7 @@ final readonly class SiteIntelReportAccess
     /** @return list<string> */
     public function availableTypes(User $user): array
     {
-        return array_values(array_filter(
-            array_keys(self::RESOURCES),
-            fn (string $type): bool => $this->allows($user, $type),
-        ));
+        return $this->resolveTypes($user, requireAny: false);
     }
 
     public function allows(User $user, string $type): bool
@@ -38,15 +35,34 @@ final readonly class SiteIntelReportAccess
         }
     }
 
-    public function assertAny(User $user): void
+    /** @return non-empty-list<string> */
+    public function assertAny(User $user): array
     {
+        $user->loadMissing('activeSubscription');
+
+        return $this->resolveTypes($user, requireAny: true);
+    }
+
+    /** @return ($requireAny is true ? non-empty-list<string> : list<string>) */
+    private function resolveTypes(User $user, bool $requireAny): array
+    {
+        $available = [];
+        $firstDenial = null;
+
         foreach (array_keys(self::RESOURCES) as $type) {
-            if ($this->allows($user, $type)) {
-                return;
+            $decision = $this->decision($user, $type);
+            if ($decision->allowed) {
+                $available[] = $type;
+            } else {
+                $firstDenial ??= $decision;
             }
         }
 
-        $this->ensure($user, 'analytics');
+        if ($requireAny && $available === []) {
+            throw new FeatureAccessDeniedException($firstDenial);
+        }
+
+        return $available;
     }
 
     private function decision(User $user, string $type): FeatureAccessDecision

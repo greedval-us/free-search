@@ -5,7 +5,6 @@ namespace App\Modules\SiteIntel\Application\Services;
 use App\Modules\SiteIntel\Application\Contracts\DomainLiteServiceInterface;
 use App\Modules\SiteIntel\Application\Contracts\SiteHealthServiceInterface;
 use App\Modules\SiteIntel\Application\Contracts\SiteIntelAnalyticsServiceInterface;
-use App\Modules\SiteIntel\Application\Services\SiteIntelAnalytics\SiteIntelAnalyticsDomainExpiryCalculator;
 use App\Modules\SiteIntel\Application\Services\SiteIntelAnalytics\SiteIntelAnalyticsHeadersCoverageCalculator;
 use App\Modules\SiteIntel\Application\Services\SiteIntelAnalytics\SiteIntelAnalyticsOverviewBuilder;
 use App\Modules\SiteIntel\Application\Services\SiteIntelAnalytics\SiteIntelAnalyticsRecommendationBuilder;
@@ -21,7 +20,6 @@ final class SiteIntelAnalyticsService implements SiteIntelAnalyticsServiceInterf
         private readonly DomainLiteServiceInterface $domainLiteService,
         private readonly SiteIntelAnalyticsScoreCalculator $scoreCalculator,
         private readonly SiteIntelAnalyticsHeadersCoverageCalculator $headersCoverageCalculator,
-        private readonly SiteIntelAnalyticsDomainExpiryCalculator $domainExpiryCalculator,
         private readonly SiteIntelAnalyticsSignalResolver $signalResolver,
         private readonly SiteIntelAnalyticsRecommendationBuilder $recommendationBuilder,
         private readonly SiteIntelAnalyticsOverviewBuilder $overviewBuilder,
@@ -30,11 +28,12 @@ final class SiteIntelAnalyticsService implements SiteIntelAnalyticsServiceInterf
     public function analyze(string $url, string $domain): SiteIntelAnalyticsResultDTO
     {
         $siteHealth = $this->siteHealthService->check($url)->toArray();
-        $domainLite = $this->domainLiteService->lookup($domain)->toArray();
+        $domainResult = $this->domainLiteService->lookup($domain);
+        $domainLite = $domainResult->toArray();
 
         $scores = $this->scoreCalculator->calculate($siteHealth, $domainLite);
         $headersCoverage = $this->headersCoverageCalculator->calculate($siteHealth);
-        $daysToDomainExpiry = $this->domainExpiryCalculator->calculateDaysToExpiry($domainLite);
+        $daysToDomainExpiry = $domainResult->daysToExpiry();
         $riskSignals = $this->signalResolver->riskSignals($siteHealth, $domainLite);
         $strengthSignals = $this->signalResolver->strengthSignals($siteHealth, $domainLite, $headersCoverage['percent']);
         $recommendations = $this->recommendationBuilder->build($riskSignals, $headersCoverage['percent'], $daysToDomainExpiry);

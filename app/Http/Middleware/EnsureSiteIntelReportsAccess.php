@@ -20,7 +20,7 @@ final readonly class EnsureSiteIntelReportsAccess
 
         $user = $request->user();
         if ($user !== null) {
-            $this->access->assertAny($user);
+            $request->attributes->set(SiteIntelReportAccess::class, $this->access->assertAny($user));
         }
 
         return $next($request);

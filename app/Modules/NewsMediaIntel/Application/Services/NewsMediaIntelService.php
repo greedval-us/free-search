@@ -41,9 +41,9 @@ final class NewsMediaIntelService implements NewsMediaIntelServiceInterface
         }
 
         $search = $lookup->options === null ? null : $this->searchClient->search($q, $lookup->options);
-        $mentions = $search?->mentions ?? $this->newsFeedFetcher->fetchAll($q);
+        $mentions = $search->mentions ?? $this->newsFeedFetcher->fetchAll($q);
 
-        $mentions = $this->deduplicator->deduplicate($mentions, byContent: ! in_array('general', $lookup->options?->categories ?? [], true));
+        $mentions = $this->deduplicator->deduplicate($mentions, byContent: ! in_array('general', $lookup->options->categories ?? [], true));
         $mentions = array_slice($mentions, 0, $this->config->maxMentions());
 
         return new NewsMediaIntelResultDTO(

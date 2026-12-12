@@ -24,21 +24,21 @@ final class BlueskySearchController extends Controller
     public function likes(BlueskyPostResourceRequest $request): JsonResponse
     {
         return $this->jsonDataFrom(
-            $this->service->likes($request->uri(), $request->cid(), $request->limit(), $request->cursor())
+            $this->service->likes($request->postUri(), $request->cid(), $request->limit(), $request->cursor())
         );
     }
 
     public function reposts(BlueskyPostResourceRequest $request): JsonResponse
     {
         return $this->jsonDataFrom(
-            $this->service->reposts($request->uri(), $request->limit(), $request->cursor())
+            $this->service->reposts($request->postUri(), $request->limit(), $request->cursor())
         );
     }
 
     public function thread(BlueskyThreadRequest $request): JsonResponse
     {
         return $this->jsonDataFrom(
-            $this->service->thread($request->uri(), $request->depth(), $request->parentHeight())
+            $this->service->thread($request->postUri(), $request->depth(), $request->parentHeight())
         );
     }
 

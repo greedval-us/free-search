@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\MoonShine;
 
+use App\Models\SubscriptionActivationToken;
 use App\Models\User;
+use App\Models\UserSubscription;
 use App\MoonShine\Resources\AppUser\AppUserResource;
 use App\MoonShine\Resources\ParserRun\ParserRunResource;
+use App\MoonShine\Resources\SubscriptionActivationToken\SubscriptionActivationTokenResource;
 use App\MoonShine\Support\AdminRole;
+use App\Support\Access\Enums\AccountPlan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use MoonShine\Laravel\Models\MoonshineUser;
 use MoonShine\Laravel\Models\MoonshineUserRole;
 use PHPUnit\Framework\Attributes\Test;
@@ -54,6 +59,54 @@ final class AdminPanelAccessTest extends TestCase
 
         $this->get(app(AppUserResource::class)->getFormPageUrl($user->getKey()))
             ->assertForbidden();
+    }
+
+    #[Test]
+    public function token_status_filters_use_the_redemption_date_and_respect_expiration_and_plan(): void
+    {
+        $available = SubscriptionActivationToken::query()->create(['plan' => 'plus']);
+        $used = SubscriptionActivationToken::query()->create(['plan' => 'plus', 'used_at' => now()]);
+        SubscriptionActivationToken::query()->create(['plan' => 'pro', 'used_at' => now()]);
+        SubscriptionActivationToken::query()->create(['plan' => 'plus', 'expires_at' => now()->subDay()]);
+
+        $this->actingAs($this->staff(AdminRole::Admin), 'moonshine');
+        $url = route('moonshine.crud.index', ['resourceUri' => app(SubscriptionActivationTokenResource::class)->getUriKey()]);
+        $this->getJson($url.'?'.http_build_query(['filter' => ['token_status' => 'used', 'plan' => 'plus']]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $used->id);
+        $this->getJson($url.'?'.http_build_query(['filter' => ['token_status' => 'available']]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $available->id);
+        $this->getJson($url.'?'.http_build_query(['filter' => ['token_status' => '']]))
+            ->assertOk()->assertJsonCount(4, 'data');
+    }
+
+    #[Test]
+    public function paid_user_tag_only_includes_current_plus_and_pro_subscriptions(): void
+    {
+        User::factory()->create();
+        $paid = [];
+        foreach ([AccountPlan::Free, AccountPlan::Plus, AccountPlan::Pro] as $plan) {
+            $user = User::factory()->create();
+            $user->subscriptions()->create([
+                'plan' => $plan->value,
+                'status' => UserSubscription::STATUS_ACTIVE,
+                'starts_at' => now()->subDay(),
+                'ends_at' => now()->addDay(),
+            ]);
+            if ($plan !== AccountPlan::Free) {
+                $paid[] = $user->id;
+            }
+        }
+        User::factory()->create()->subscriptions()->create([
+            'plan' => AccountPlan::Plus->value,
+            'status' => UserSubscription::STATUS_ACTIVE,
+            'starts_at' => now()->subDays(2),
+            'ends_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($this->staff(AdminRole::Admin), 'moonshine');
+        $url = route('moonshine.crud.index', ['resourceUri' => app(AppUserResource::class)->getUriKey()]);
+        $response = $this->getJson($url.'?query-tag='.Str::slug(__('admin_panel.tags.paid_users')))->assertOk();
+        self::assertEqualsCanonicalizing($paid, array_column($response->json('data'), 'id'));
     }
 
     #[Test]

@@ -62,7 +62,7 @@ class HandleInertiaRequests extends Middleware
                     'account_type',
                     'created_at',
                 ]),
-                'access' => fn () => $this->accessSummaryService->forUser($user),
+                'access' => fn () => $this->accessSummaryService->forRequest($request),
                 'notifications' => fn () => [
                     'unreadCount' => $user?->unreadNotifications()->count() ?? 0,
                     'items' => $user

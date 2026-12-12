@@ -30,16 +30,16 @@ final class SeoAuditCrawlAnalyzer
 
         while ($queue !== [] && count($pages) < $limit) {
             $url = array_shift($queue);
-            if (! is_string($url) || isset($visited[$url])) {
+            if (isset($visited[$url])) {
                 continue;
             }
 
             $visited[$url] = true;
             $fetch = $this->httpFetcher->fetch($url);
-            $finalUrl = (string) ($fetch['url'] ?? $url);
+            $finalUrl = $fetch['url'];
             $finalHost = (string) parse_url($finalUrl, PHP_URL_HOST);
-            $html = (string) ($fetch['body'] ?? '');
-            $headers = is_array($fetch['headers'] ?? null) ? $fetch['headers'] : [];
+            $html = $fetch['body'];
+            $headers = $fetch['headers'];
 
             $meta = $this->contentExtractor->extractMeta($html);
             $headings = $this->contentExtractor->extractHeadings($html);
@@ -48,7 +48,7 @@ final class SeoAuditCrawlAnalyzer
 
             $pages[] = [
                 'url' => $finalUrl,
-                'status' => (int) ($fetch['status'] ?? 0),
+                'status' => $fetch['status'],
                 'title' => (string) ($meta['title'] ?? ''),
                 'description' => (string) ($meta['description'] ?? ''),
                 'titleLength' => (int) ($meta['titleLength'] ?? 0),

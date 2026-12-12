@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Modules\YouTube\Analytics\Reports\AnalyticsReportException;
 use App\Modules\YouTube\Analytics\Reports\AnalyticsReportScheduleService;
 use App\Services\Access\Contracts\FeatureUsageCounterInterface;
+use App\Services\Dashboard\Contracts\ModulePinServiceInterface;
 use App\Services\Dashboard\Contracts\SavedQueryServiceInterface;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -54,6 +55,9 @@ if ($argv[1] === 'schedule') {
     } catch (AnalyticsReportException $exception) {
         $result = $exception->reason;
     }
+} elseif ($argv[1] === 'toggle-pin') {
+    $app->make(ModulePinServiceInterface::class)->toggle($user, $argv[3]);
+    $result = 'toggled';
 } elseif ($argv[1] === 'saved-query') {
     $app->make(SavedQueryServiceInterface::class)->saveFromRequestLog($user, (int) $argv[3]);
     $result = 'saved';

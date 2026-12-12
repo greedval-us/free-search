@@ -3,6 +3,7 @@
 namespace App\Modules\Bluesky\DTO\Parser;
 
 use App\Modules\Bluesky\Enums\BlueskyParserStage;
+use App\Modules\Bluesky\Parser\BlueskyParserAccumulator;
 use App\Modules\ParserSupport\Enums\ParserRunStatus;
 use App\Support\Contracts\ArrayPayloadable;
 
@@ -23,7 +24,7 @@ final class BlueskyParserStateDTO implements ArrayPayloadable
         private readonly string $updatedAt,
         private array $context,
         private BlueskyParserCursorDTO $cursor,
-        private BlueskyParserCollectedDataDTO $data,
+        private BlueskyParserAccumulator $data,
         private ?array $result = null,
     ) {}
 
@@ -45,7 +46,7 @@ final class BlueskyParserStateDTO implements ArrayPayloadable
             updatedAt: (string) ($payload['updatedAt'] ?? ''),
             context: is_array($payload['context'] ?? null) ? $payload['context'] : [],
             cursor: BlueskyParserCursorDTO::fromArray(is_array($payload['cursor'] ?? null) ? $payload['cursor'] : []),
-            data: BlueskyParserCollectedDataDTO::fromArray(is_array($payload['data'] ?? null) ? $payload['data'] : []),
+            data: BlueskyParserAccumulator::fromArray(is_array($payload['data'] ?? null) ? $payload['data'] : []),
             result: is_array($payload['result'] ?? null) ? $payload['result'] : null,
         );
     }
@@ -80,7 +81,7 @@ final class BlueskyParserStateDTO implements ArrayPayloadable
         return $this->cursor;
     }
 
-    public function data(): BlueskyParserCollectedDataDTO
+    public function data(): BlueskyParserAccumulator
     {
         return $this->data;
     }
@@ -120,14 +121,7 @@ final class BlueskyParserStateDTO implements ArrayPayloadable
             'updatedAt' => $this->updatedAt,
             'context' => $this->context,
             'cursor' => $this->cursor->toArray(),
-            'stats' => [
-                'processedPosts' => $this->data->postsCount(),
-                'processedAuthoredReplies' => $this->data->authoredRepliesCount(),
-                'processedReceivedReplies' => $this->data->receivedRepliesCount(),
-                'processedFollowers' => $this->data->followersCount(),
-                'processedFollows' => $this->data->followsCount(),
-                'processedReactions' => $this->data->reactionsCount(),
-            ],
+            'stats' => $this->data->stats(),
             'data' => $this->data->toArray(),
             'result' => $this->result,
         ];

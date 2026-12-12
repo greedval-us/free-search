@@ -27,14 +27,14 @@ use App\Modules\SiteIntel\Infrastructure\Clients\SiteHealthHttpInspector;
 use App\Modules\SiteIntel\Infrastructure\Clients\SiteHealthSslInspector;
 use App\Modules\SiteIntel\Infrastructure\Clients\SystemSiteIntelHostResolver;
 use App\Support\Providers\BindingsServiceProvider;
-use Illuminate\Support\Facades\Schedule;
+use App\Support\Reports\Scheduling\ReportMaintenance;
 
 final class SiteIntelServiceProvider extends BindingsServiceProvider
 {
     public function boot(): void
     {
         $this->commands([MaintainSiteIntelReports::class]);
-        Schedule::command('site-intel:reports-maintain')->everyMinute()->withoutOverlapping();
+        ReportMaintenance::schedule('site-intel:reports-maintain');
     }
 
     public function register(): void

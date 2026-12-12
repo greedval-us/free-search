@@ -54,94 +54,12 @@ final class DomainLiteRiskScoreCalculator
      */
     public function calculate(array $dns, array $whois): array
     {
-        $score = 0;
-        $signals = [];
-        $breakdown = [];
-
-        $applySignal = function (string $key) use (&$score, &$signals, &$breakdown): void {
-            $points = self::SIGNAL_POINTS[$key];
-            $score += $points;
-            $signals[] = $key;
-            $breakdown[] = [
-                'key' => $key,
-                'points' => $points,
-            ];
-        };
-
-        if (empty($dns['a']) && empty($dns['aaaa'])) {
-            $applySignal('no_a_or_aaaa_records');
-        }
-
-        if (empty($dns['ns'])) {
-            $applySignal('no_ns_records');
-        }
-
-        if (empty($dns['mx'])) {
-            $applySignal('no_mx_records');
-        }
-
-        if (($dns['emailSecurity']['hasSpf'] ?? false) !== true) {
-            $applySignal('missing_spf');
-        }
-
-        $spfQualifier = $dns['emailSecurity']['spfPolicy']['allQualifier'] ?? null;
-        if ($spfQualifier === '+' || $spfQualifier === '?') {
-            $applySignal('weak_spf_policy');
-        } elseif ($spfQualifier === '~') {
-            $applySignal('soft_spf_policy');
-        }
-
-        $spfIncludeCount = (int) ($dns['emailSecurity']['spfPolicy']['includeCount'] ?? 0);
-        if ($spfIncludeCount >= self::MAX_SPF_INCLUDES_BEFORE_WARNING) {
-            $applySignal('spf_too_many_includes');
-        }
-
-        if (($dns['emailSecurity']['hasDmarc'] ?? false) !== true) {
-            $applySignal('missing_dmarc');
-        }
-
-        $dmarcPolicy = $dns['emailSecurity']['dmarcPolicy']['policy'] ?? null;
-        if ($dmarcPolicy === 'none') {
-            $applySignal('dmarc_monitoring_only');
-        }
-
-        $dmarcPct = $dns['emailSecurity']['dmarcPolicy']['percentage'] ?? null;
-        if (is_int($dmarcPct) && $dmarcPct > 0 && $dmarcPct < self::FULL_DMARC_ENFORCEMENT_PERCENT) {
-            $applySignal('dmarc_partial_enforcement');
-        }
-
-        if (($dns['dnssec']['enabled'] ?? false) !== true) {
-            $applySignal('dnssec_missing');
-        }
-
-        if (($whois['available'] ?? false) !== true) {
-            $applySignal('whois_unavailable');
-        }
-
-        if (is_string($whois['createdAt'] ?? null)) {
-            $createdAt = Carbon::parse($whois['createdAt']);
-            $domainAgeDays = $createdAt->diffInDays(Carbon::now(), false);
-
-            if ($domainAgeDays >= 0 && $domainAgeDays <= self::HIGH_RISK_DOMAIN_AGE_DAYS) {
-                $applySignal('new_domain_30_days');
-            } elseif ($domainAgeDays <= self::MEDIUM_RISK_DOMAIN_AGE_DAYS) {
-                $applySignal('new_domain_90_days');
-            }
-        }
-
-        if (is_string($whois['expiresAt'] ?? null)) {
-            $expiresAt = Carbon::parse($whois['expiresAt']);
-            $daysToExpiry = Carbon::now()->diffInDays($expiresAt, false);
-
-            if ($daysToExpiry < 0) {
-                $applySignal('domain_expired');
-            } elseif ($daysToExpiry <= self::EXPIRY_WARNING_DAYS) {
-                $applySignal('domain_expires_soon');
-            } elseif ($daysToExpiry <= self::EXPIRY_NOTICE_DAYS) {
-                $applySignal('domain_expires_in_90_days');
-            }
-        }
-
+        $signals = [...$this->dnsSignals($dns), ...$this->registrationSignals($whois)];
+        $breakdown = array_map(
+            static fn (string $key): array => ['key' => $key, 'points' => self::SIGNAL_POINTS[$key]],
+            $signals,
+        );
+        $score = array_sum(array_column($breakdown, 'points'));
         $score = max(self::SCORE_MIN, min(self::SCORE_MAX, $score));
         $level = SiteIntelScoreLevel::fromThresholds(
             $score,
@@ -152,8 +70,96 @@ final class DomainLiteRiskScoreCalculator
         return [
             'score' => $score,
             'level' => $level,
-            'signals' => array_values(array_unique($signals)),
+            'signals' => $signals,
             'breakdown' => $breakdown,
         ];
+    }
+
+    /** @return list<string> */
+    private function dnsSignals(array $dns): array
+    {
+        $signals = [];
+        if (empty($dns['a']) && empty($dns['aaaa'])) {
+            $signals[] = 'no_a_or_aaaa_records';
+        }
+
+        if (empty($dns['ns'])) {
+            $signals[] = 'no_ns_records';
+        }
+
+        if (empty($dns['mx'])) {
+            $signals[] = 'no_mx_records';
+        }
+
+        if (($dns['emailSecurity']['hasSpf'] ?? false) !== true) {
+            $signals[] = 'missing_spf';
+        }
+
+        $spfQualifier = $dns['emailSecurity']['spfPolicy']['allQualifier'] ?? null;
+        if ($spfQualifier === '+' || $spfQualifier === '?') {
+            $signals[] = 'weak_spf_policy';
+        } elseif ($spfQualifier === '~') {
+            $signals[] = 'soft_spf_policy';
+        }
+
+        $spfIncludeCount = (int) ($dns['emailSecurity']['spfPolicy']['includeCount'] ?? 0);
+        if ($spfIncludeCount >= self::MAX_SPF_INCLUDES_BEFORE_WARNING) {
+            $signals[] = 'spf_too_many_includes';
+        }
+
+        if (($dns['emailSecurity']['hasDmarc'] ?? false) !== true) {
+            $signals[] = 'missing_dmarc';
+        }
+
+        $dmarcPolicy = $dns['emailSecurity']['dmarcPolicy']['policy'] ?? null;
+        if ($dmarcPolicy === 'none') {
+            $signals[] = 'dmarc_monitoring_only';
+        }
+
+        $dmarcPct = $dns['emailSecurity']['dmarcPolicy']['percentage'] ?? null;
+        if (is_int($dmarcPct) && $dmarcPct > 0 && $dmarcPct < self::FULL_DMARC_ENFORCEMENT_PERCENT) {
+            $signals[] = 'dmarc_partial_enforcement';
+        }
+
+        if (($dns['dnssec']['enabled'] ?? false) !== true) {
+            $signals[] = 'dnssec_missing';
+        }
+
+        return $signals;
+    }
+
+    /** @return list<string> */
+    private function registrationSignals(array $whois): array
+    {
+        $signals = [];
+        if (($whois['available'] ?? false) !== true) {
+            $signals[] = 'whois_unavailable';
+        }
+
+        if (is_string($whois['createdAt'] ?? null)) {
+            $createdAt = Carbon::parse($whois['createdAt']);
+            $domainAgeDays = $createdAt->diffInDays(Carbon::now(), false);
+
+            if ($domainAgeDays >= 0 && $domainAgeDays <= self::HIGH_RISK_DOMAIN_AGE_DAYS) {
+                $signals[] = 'new_domain_30_days';
+            } elseif ($domainAgeDays <= self::MEDIUM_RISK_DOMAIN_AGE_DAYS) {
+                $signals[] = 'new_domain_90_days';
+            }
+        }
+
+        if (is_string($whois['expiresAt'] ?? null)) {
+            $expiresAt = Carbon::parse($whois['expiresAt']);
+            $daysToExpiry = Carbon::now()->diffInDays($expiresAt, false);
+
+            if ($daysToExpiry < 0) {
+                $signals[] = 'domain_expired';
+            } elseif ($daysToExpiry <= self::EXPIRY_WARNING_DAYS) {
+                $signals[] = 'domain_expires_soon';
+            } elseif ($daysToExpiry <= self::EXPIRY_NOTICE_DAYS) {
+                $signals[] = 'domain_expires_in_90_days';
+            }
+        }
+
+        return $signals;
     }
 }

@@ -11,7 +11,7 @@ class AdminAuditLog extends Model
     protected $table = 'admin_audit_logs';
 
     /**
-     * @var array<string>
+     * @var list<string>
      */
     protected $fillable = [
         'actor_admin_id',

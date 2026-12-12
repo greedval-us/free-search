@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Modules\Bluesky\DTO\Parser;
+namespace App\Modules\Bluesky\Parser;
 
 /** One ordered list and its deduplication map in an existing parser checkpoint. */
 final class BlueskyParserIndex
@@ -11,12 +11,20 @@ final class BlueskyParserIndex
     /** @var list<array<string, mixed>> */
     private array $items;
 
-    public function __construct(array $ids, array $items)
+    public function __construct(array $ids = [], array $items = [])
     {
         foreach ($ids as $key => $flag) {
             $this->ids[(string) $key] = (bool) $flag;
         }
         $this->items = array_values(array_filter($items, 'is_array'));
+    }
+
+    public static function fromCheckpoint(array $payload, string $ids, string $items): self
+    {
+        return new self(
+            is_array($payload[$ids] ?? null) ? $payload[$ids] : [],
+            is_array($payload[$items] ?? null) ? $payload[$items] : [],
+        );
     }
 
     /** @param array<string, mixed> $item */

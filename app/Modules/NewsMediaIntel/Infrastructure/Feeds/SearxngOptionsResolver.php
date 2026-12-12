@@ -13,21 +13,21 @@ final readonly class SearxngOptionsResolver
 
     public function resolve(?NewsSearchOptionsDTO $options): NewsSearchOptionsDTO
     {
-        $options ??= new NewsSearchOptionsDTO;
+        $options = $this->config->withSearchDefaults($options ?? new NewsSearchOptionsDTO);
         $categories = $this->selectedValues($options->categories, [...NewsSearchInputPolicy::CATEGORIES, 'all'], 'categories');
         if (in_array('all', $categories, true)) {
             $categories = NewsSearchInputPolicy::CATEGORIES;
         }
         $categories = $categories !== [] ? $categories : ['news'];
-        $language = $options->language !== '' ? $options->language : $this->config->searxngLanguage();
+        $language = $options->language;
         if (! preg_match('/^(?:[a-z]{2,3}(?:-[a-z]{2})?|auto|all)$/iD', $language)) {
             throw ValidationException::withMessages(['language' => __('news_media_intel.errors.invalid_options')]);
         }
-        $timeRange = $options->timeRange ?? $this->config->searxngTimeRange();
+        $timeRange = $options->timeRange;
         if (! in_array($timeRange, NewsSearchInputPolicy::TIME_RANGES, true)) {
             throw ValidationException::withMessages(['timeRange' => __('news_media_intel.errors.invalid_options')]);
         }
-        $safeSearch = $options->safeSearch === -1 ? $this->config->searxngSafeSearch() : $options->safeSearch;
+        $safeSearch = $options->safeSearch;
         if (! in_array($safeSearch, NewsSearchInputPolicy::SAFE_SEARCH_LEVELS, true)) {
             throw ValidationException::withMessages(['safeSearch' => __('news_media_intel.errors.invalid_options')]);
         }
@@ -41,7 +41,7 @@ final readonly class SearxngOptionsResolver
 
         return new NewsSearchOptionsDTO(categories: $categories, language: $language, timeRange: $timeRange,
             safeSearch: $safeSearch, engines: $engines,
-            maxPages: $options->maxPages > 0 ? min(NewsSearchInputPolicy::MAX_PAGES, $options->maxPages) : $this->config->searxngMaxPages());
+            maxPages: $options->maxPages);
     }
 
     /** @param array<mixed> $values @param array<mixed> $allowed @return list<string> */

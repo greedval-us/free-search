@@ -4,9 +4,11 @@ namespace App\Http\Controllers\SiteIntel;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SiteIntel\SiteIntelReportScheduleRequest;
+use App\Http\Responses\ScheduledReportHistory;
 use App\Integrations\TelegramBot\ReportDeliveryStatus;
 use App\Models\SiteIntelReportSchedule;
 use App\Models\SiteIntelScheduledReport;
+use App\Modules\SiteIntel\Application\Reports\ReportConfig;
 use App\Modules\SiteIntel\Application\Reports\ReportScheduleService;
 use App\Services\Access\SiteIntelReportAccess;
 use App\Support\Http\DocumentResponseHeaders;
@@ -17,27 +19,30 @@ use Illuminate\View\View;
 
 final class SiteIntelReportsController extends Controller
 {
-    public function __construct(private readonly ReportScheduleService $schedules, private readonly SiteIntelReportAccess $access, private readonly ReportDeliveryStatus $deliveryStatus) {}
+    public function __construct(
+        private readonly ReportScheduleService $schedules,
+        private readonly SiteIntelReportAccess $access,
+        private readonly ReportDeliveryStatus $deliveryStatus,
+    ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ReportConfig $config): JsonResponse
     {
-        $this->access->assertAny($request->user());
         $userId = $request->user()->id;
-        $types = $this->access->availableTypes($request->user());
+        $types = $request->attributes->get(SiteIntelReportAccess::class)
+            ?? $this->access->assertAny($request->user());
         $schedules = SiteIntelReportSchedule::query()->forUser($userId)->latest('id')->get();
         $reports = SiteIntelScheduledReport::query()->forUser($userId)->whereIn('report_type', $types)->with('schedule')
             ->select(['id', 'schedule_id', 'user_id', 'target_url', 'report_type', 'scheduled_for', 'status', 'error_code', 'completed_at'])
-            ->latest('id')->paginate(max(1, (int) config('site_intel_reports.list_page_size', 20)));
+            ->latest('id')->paginate($config->integer('list_page_size'));
 
         return $this->jsonData([
             'schedules' => $schedules->map($this->schedulePayload(...)),
-            'reports' => ['data' => collect($reports->items())->map($this->reportPayload(...)),
-                'currentPage' => $reports->currentPage(), 'lastPage' => $reports->lastPage(), 'total' => $reports->total(), 'perPage' => $reports->perPage()],
+            'reports' => ScheduledReportHistory::siteIntel($reports),
             'availableReportTypes' => $types,
             ...$this->deliveryStatus->forUser($userId),
             'timezone' => (string) config('site_intel_reports.timezone', 'Europe/Moscow'),
-            'maxTargets' => max(1, (int) config('site_intel_reports.max_targets', 3)),
-            'maxSchedules' => max(1, (int) config('site_intel_reports.max_schedules', 5)),
+            'maxTargets' => $config->maxTargets(),
+            'maxSchedules' => $config->integer('max_schedules'),
         ]);
     }
 
@@ -99,32 +104,39 @@ final class SiteIntelReportsController extends Controller
     {
         $locale = $request->query('locale', app()->getLocale());
 
+        $timezone = $saved->data['reportSchedule']['timezone']
+            ?? $saved->schedule->timezone
+            ?? config('site_intel_reports.timezone', config('app.timezone'));
+
         return $this->localizedHtmlReportResponse(
             locale: in_array($locale, ['ru', 'en'], true) ? $locale : app()->getLocale(),
-            view: $saved->report_type === 'seo-audit' ? 'reports.site-intel.seo-audit' : 'reports.site-intel.analytics', report: $saved->data,
-            extraViewData: ['generatedAt' => $saved->completed_at?->setTimezone($saved->data['reportSchedule']['timezone'] ?? $saved->schedule?->timezone ?? config('site_intel_reports.timezone', config('app.timezone')))->format($this->reportGeneratedAtFormat())],
-            download: $download, filenamePrefix: 'site-intel-'.$saved->report_type.'-'.$saved->id,
+            view: $saved->report_type === 'seo-audit' ? 'reports.site-intel.seo-audit' : 'reports.site-intel.analytics',
+            report: $saved->data,
+            extraViewData: [
+                'generatedAt' => $saved->completed_at?->setTimezone($timezone)->format($this->reportGeneratedAtFormat()),
+            ],
+            download: $download,
+            filenamePrefix: 'site-intel-'.$saved->report_type.'-'.$saved->id,
             filenameTarget: (string) parse_url($saved->target_url, PHP_URL_HOST),
         );
     }
 
     private function schedulePayload(SiteIntelReportSchedule $schedule): array
     {
-        return ['id' => $schedule->id, 'name' => $schedule->name, 'targets' => $schedule->targets,
-            'reportType' => $schedule->report_type, 'crawlLimit' => $schedule->crawl_limit, 'platformType' => $schedule->platform_type,
-            'interval' => $schedule->interval, 'sendTime' => $schedule->send_time, 'timezone' => $schedule->timezone,
-            'sendToBot' => $schedule->send_to_bot, 'enabled' => $schedule->enabled,
-            'nextRunAt' => $schedule->next_run_at?->toIso8601String(), 'createdAt' => $schedule->created_at?->toIso8601String()];
-    }
-
-    private function reportPayload(SiteIntelScheduledReport $report): array
-    {
-        return ['id' => $report->id, 'scheduleId' => $report->schedule_id, 'scheduleName' => $report->schedule?->name,
-            'targetUrl' => $report->target_url, 'reportType' => $report->report_type, 'scheduledFor' => $report->scheduled_for?->toIso8601String(),
-            'status' => $report->status, 'errorCode' => $report->error_code,
-            'errorMessage' => $report->error_code === null ? null : __('site_intel_reports.errors.'.(in_array($report->error_code, [
-                'account_unavailable', 'access_denied', 'disabled', 'generation_failed', 'attempts_exhausted', 'invalid_target',
-            ], true) ? $report->error_code : 'generation_failed')),
-            'completedAt' => $report->completed_at?->toIso8601String()];
+        return [
+            'id' => $schedule->id,
+            'name' => $schedule->name,
+            'targets' => $schedule->targets,
+            'reportType' => $schedule->report_type,
+            'crawlLimit' => $schedule->crawl_limit,
+            'platformType' => $schedule->platform_type,
+            'interval' => $schedule->interval,
+            'sendTime' => $schedule->send_time,
+            'timezone' => $schedule->timezone,
+            'sendToBot' => $schedule->send_to_bot,
+            'enabled' => $schedule->enabled,
+            'nextRunAt' => $schedule->next_run_at->toIso8601String(),
+            'createdAt' => $schedule->created_at?->toIso8601String(),
+        ];
     }
 }

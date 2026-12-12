@@ -52,15 +52,15 @@ final class SeoAuditContentExtractor
         $nofollow = 0;
 
         foreach ($matches as $match) {
-            $tag = $match[0] ?? '';
-            $href = trim((string) ($match[2] ?? ''));
+            $tag = $match[0];
+            $href = trim($match[2]);
 
             if ($href === '' || str_starts_with($href, '#') || str_starts_with($href, 'javascript:')) {
                 continue;
             }
 
             if (stripos($tag, 'rel=') !== false && preg_match('/rel\s*=\s*(["\'])(.*?)\1/is', $tag, $rel) === 1) {
-                if (str_contains(mb_strtolower((string) ($rel[2] ?? '')), 'nofollow')) {
+                if (str_contains(mb_strtolower($rel[2]), 'nofollow')) {
                     $nofollow++;
                 }
             }
@@ -100,7 +100,7 @@ final class SeoAuditContentExtractor
         preg_match_all('/<link\b[^>]*rel\s*=\s*(["\'])alternate\1[^>]*>/is', $html, $matches);
 
         $tags = [];
-        foreach (($matches[0] ?? []) as $tag) {
+        foreach ($matches[0] as $tag) {
             if (preg_match('/hreflang\s*=\s*(["\'])(.*?)\1/is', $tag, $langMatch) !== 1) {
                 continue;
             }
@@ -109,8 +109,8 @@ final class SeoAuditContentExtractor
             }
 
             $tags[] = [
-                'lang' => trim((string) ($langMatch[2] ?? '')),
-                'href' => trim((string) ($hrefMatch[2] ?? '')),
+                'lang' => trim($langMatch[2]),
+                'href' => trim($hrefMatch[2]),
             ];
         }
 
@@ -133,7 +133,7 @@ final class SeoAuditContentExtractor
         $urls = [];
 
         foreach ($matches as $match) {
-            $href = trim((string) ($match[2] ?? ''));
+            $href = trim($match[2]);
             if ($href === '' || str_starts_with($href, '#') || str_starts_with($href, 'mailto:') || str_starts_with($href, 'javascript:')) {
                 continue;
             }
@@ -181,11 +181,11 @@ final class SeoAuditContentExtractor
     private function extractCanonical(string $html): string
     {
         if (preg_match('/<link[^>]+rel\s*=\s*(["\'])canonical\1[^>]+href\s*=\s*(["\'])(.*?)\2[^>]*>/is', $html, $match) === 1) {
-            return trim((string) ($match[3] ?? ''));
+            return trim($match[3]);
         }
 
         if (preg_match('/<link[^>]+href\s*=\s*(["\'])(.*?)\1[^>]+rel\s*=\s*(["\'])canonical\3[^>]*>/is', $html, $match) === 1) {
-            return trim((string) ($match[2] ?? ''));
+            return trim($match[2]);
         }
 
         return '';

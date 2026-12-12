@@ -116,17 +116,11 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            if (! is_object($event->user)) {
-                return;
-            }
-
             /** @var Request|null $request */
             $request = app('request');
             $ip = (string) ($request?->ip() ?? 'unknown');
             $agent = Str::limit((string) ($request?->userAgent() ?? 'unknown'), 255);
-            $admin = method_exists($event->user, 'getAuthIdentifier')
-                ? (string) $event->user->getAuthIdentifier()
-                : 'unknown';
+            $admin = (string) $event->user->getAuthIdentifier();
             $email = property_exists($event->user, 'email') ? (string) ($event->user->email ?? '') : '';
 
             $context = new MoonShineLoginContext(

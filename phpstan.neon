@@ -3,17 +3,7 @@ includes:
 
 parameters:
     level: 5
+    parseModelCastsMethod: true
     paths:
-        - app/Services/Dashboard
-        - app/Support/Reports/Scheduling
-        - app/Modules/Bluesky/Analytics/Reports/Jobs/GenerateAnalyticsReport.php
-        - app/Modules/Mastodon/Analytics/Reports/Jobs/GenerateAnalyticsReport.php
-        - app/Modules/Telegram/Analytics/Reports/Jobs/GenerateAnalyticsReport.php
-        - app/Modules/YouTube/Analytics/Reports/Jobs/GenerateAnalyticsReport.php
-        - app/Modules/Bluesky/Analytics/Reports/AnalyticsReportGenerator.php
-        - app/Modules/Mastodon/Analytics/Reports/AnalyticsReportGenerator.php
-        - app/Modules/NewsMediaIntel/Application/Reports/ReportGenerator.php
-        - app/Modules/SiteIntel/Application/Reports/ReportGenerator.php
-        - app/Modules/Telegram/Analytics/Reports/AnalyticsReportGenerator.php
-        - app/Modules/YouTube/Analytics/Reports/AnalyticsReportGenerator.php
+        - app
     tmpDir: .cache/phpstan

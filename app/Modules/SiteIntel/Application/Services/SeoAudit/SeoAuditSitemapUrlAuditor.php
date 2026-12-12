@@ -34,7 +34,7 @@ final class SeoAuditSitemapUrlAuditor
     public function audit(string $sitemapUrl, int $limit = self::MAX_SAMPLED_URLS): array
     {
         $fetch = $this->httpFetcher->fetch($sitemapUrl);
-        $xml = (string) ($fetch['body'] ?? '');
+        $xml = $fetch['body'];
 
         $urls = $this->extractLocUrls($xml, $limit);
         $checked = [];
@@ -42,7 +42,7 @@ final class SeoAuditSitemapUrlAuditor
 
         foreach ($urls as $url) {
             $page = $this->httpFetcher->fetch($url);
-            $status = (int) ($page['status'] ?? 0);
+            $status = $page['status'];
             $item = [
                 'url' => $url,
                 'status' => $status,
@@ -73,7 +73,7 @@ final class SeoAuditSitemapUrlAuditor
 
         preg_match_all('/<loc>(.*?)<\/loc>/is', $xml, $matches);
         $urls = [];
-        foreach (($matches[1] ?? []) as $raw) {
+        foreach ($matches[1] as $raw) {
             $url = trim(strip_tags(html_entity_decode((string) $raw)));
             if ($url === '' || ! str_starts_with($url, 'http')) {
                 continue;

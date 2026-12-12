@@ -13,7 +13,7 @@ use MoonShine\MenuManager\Attributes\Order;
 use MoonShine\Support\Attributes\Icon;
 
 /**
- * @extends ReadOnlyModelResource<RequestLog, RequestLogIndexPage, null, null>
+ * @extends ReadOnlyModelResource<RequestLog, RequestLogIndexPage>
  */
 #[Icon('clock')]
 #[Group('moonshine::ui.resource.system', 'users', translatable: true)]

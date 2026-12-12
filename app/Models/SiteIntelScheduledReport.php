@@ -6,6 +6,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
+ * @property string $target_url
+ * @property string $report_type
  * @property bool $quota_charged
  * @property CarbonImmutable|null $quota_charged_at
  * @property string|null $quota_receipt_id
@@ -30,6 +32,7 @@ class SiteIntelScheduledReport extends ScheduledReport
             'quota_charged_at' => 'immutable_datetime', 'completion_notified_at' => 'immutable_datetime'];
     }
 
+    /** @return BelongsTo<SiteIntelReportSchedule, $this> */
     public function schedule(): BelongsTo
     {
         return $this->belongsTo(SiteIntelReportSchedule::class, 'schedule_id')->withTrashed();

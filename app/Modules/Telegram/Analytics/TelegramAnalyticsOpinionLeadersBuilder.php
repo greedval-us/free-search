@@ -120,7 +120,7 @@ class TelegramAnalyticsOpinionLeadersBuilder
             return $stat;
         }, $authorStats));
 
-        usort($leaders, static fn (array $left, array $right): int => ($right['score'] ?? 0) <=> ($left['score'] ?? 0));
+        usort($leaders, static fn (array $left, array $right): int => $right['score'] <=> $left['score']);
 
         return array_slice($leaders, 0, self::LEADERS_LIMIT);
     }
@@ -139,15 +139,7 @@ class TelegramAnalyticsOpinionLeadersBuilder
         $daily = [];
 
         foreach ($leaderKeys as $leaderKey) {
-            if (! isset($authorDailyStats[$leaderKey]) || ! is_array($authorDailyStats[$leaderKey])) {
-                continue;
-            }
-
-            foreach ($authorDailyStats[$leaderKey] as $dayStats) {
-                if (! is_array($dayStats)) {
-                    continue;
-                }
-
+            foreach ($authorDailyStats[$leaderKey] ?? [] as $dayStats) {
                 $dayStats['score'] = round((float) ($dayStats['score'] ?? 0.0), 2);
                 $daily[] = $dayStats;
             }
@@ -158,7 +150,7 @@ class TelegramAnalyticsOpinionLeadersBuilder
             $rightDay = (string) ($right['dayKey'] ?? '');
 
             if ($leftDay === $rightDay) {
-                return ($right['score'] ?? 0) <=> ($left['score'] ?? 0);
+                return $right['score'] <=> $left['score'];
             }
 
             return $leftDay <=> $rightDay;

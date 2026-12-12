@@ -8,7 +8,7 @@ type AccessibleTab = {
 
 export const blockedTabFeature = (
     tab: AccessibleTab,
-    features?: Record<string, Pick<FeatureAccess, 'limit'>>
+    features?: Record<string, Pick<FeatureAccess, 'limit' | 'unlimited'>>
 ): string | null => {
     const keys = tab.accessKeys?.length
         ? tab.accessKeys
@@ -16,7 +16,7 @@ export const blockedTabFeature = (
     const denied = keys.every((key) => {
         const access = features?.[key];
 
-        return access !== undefined && access.limit <= 0;
+        return access !== undefined && !access.unlimited && access.limit <= 0;
     });
 
     return denied ? keys[0] : null;

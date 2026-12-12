@@ -10,6 +10,7 @@ import {
 } from 'lucide-vue-next';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import { useI18n } from '@/composables/useI18n';
+import { scorePriorityLabel } from '../../../composables/useTelegramAnalytics';
 import type { ScorePriority } from '../../../composables/useTelegramAnalytics';
 
 defineProps<{
@@ -49,7 +50,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const priorityLabel = (priority: ScorePriority) =>
-    t(`telegram.analytics.priority.${priority}`);
+    scorePriorityLabel(t, priority);
 
 const inputValue = (event: Event) => (event.target as HTMLInputElement).value;
 </script>

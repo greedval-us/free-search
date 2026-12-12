@@ -22,14 +22,14 @@ use App\Modules\Bluesky\Support\BlueskyModuleConfig;
 use App\Modules\ParserSupport\Contracts\ParserRunBackgroundProcessorInterface;
 use App\Modules\ParserSupport\JsonRunStore;
 use App\Support\Providers\BindingsServiceProvider;
-use Illuminate\Support\Facades\Schedule;
+use App\Support\Reports\Scheduling\ReportMaintenance;
 
 final class BlueskyServiceProvider extends BindingsServiceProvider
 {
     public function boot(): void
     {
         $this->commands([MaintainAnalyticsReports::class]);
-        Schedule::command('bluesky:analytics-reports-maintain')->everyMinute()->withoutOverlapping();
+        ReportMaintenance::schedule('bluesky:analytics-reports-maintain');
     }
 
     public function register(): void

@@ -10,6 +10,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property int $id
  * @property int $user_id
+ * @property int $schedule_id
+ * @property CarbonImmutable $scheduled_for
+ * @property CarbonImmutable|null $completed_at
+ * @property array<string, mixed>|null $data
+ * @property string|null $error_code
  * @property string $status
  * @property bool $is_manual
  * @property int $attempt_count
@@ -40,12 +45,14 @@ abstract class ScheduledReport extends Model
         $query->where(fn (Builder $q) => $q->whereNull('lease_until')->orWhere('lease_until', '<=', now()));
     }
 
+    /** @param Builder<static> $query */
     public function scopeAvailableForDispatch(Builder $query): void
     {
         $query->where(fn (Builder $q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))
             ->leaseAvailable();
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

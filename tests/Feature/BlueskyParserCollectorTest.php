@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Modules\Bluesky\Core\Contracts\BlueskyGatewayInterface;
-use App\Modules\Bluesky\DTO\Parser\BlueskyParserCollectedDataDTO;
 use App\Modules\Bluesky\Enums\BlueskyParserInteractionKind;
+use App\Modules\Bluesky\Parser\BlueskyParserAccumulator;
 use App\Modules\Bluesky\Parser\BlueskyParserCollector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -14,8 +14,8 @@ class BlueskyParserCollectorTest extends TestCase
 {
     public function test_all_indexes_preserve_identity_and_order_across_checkpoint_reloads(): void
     {
-        $data = new BlueskyParserCollectedDataDTO;
-        $record = static function (BlueskyParserCollectedDataDTO $data): void {
+        $data = new BlueskyParserAccumulator;
+        $record = static function (BlueskyParserAccumulator $data): void {
             $actor = ['did' => 'did:plc:alice'];
             $data->recordFeedItem(['uri' => 'post']);
             $data->recordFeedItem(['uri' => 'reply', 'postType' => 'reply']);
@@ -26,7 +26,7 @@ class BlueskyParserCollectorTest extends TestCase
         };
         $record($data);
         $saved = $data->toArray();
-        $restored = BlueskyParserCollectedDataDTO::fromArray($saved);
+        $restored = BlueskyParserAccumulator::fromArray($saved);
         $record($restored);
 
         $this->assertSame($saved, $restored->toArray());

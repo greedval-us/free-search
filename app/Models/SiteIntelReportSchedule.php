@@ -35,11 +35,13 @@ class SiteIntelReportSchedule extends Model
             'next_run_at' => 'immutable_datetime'];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /** @return HasMany<SiteIntelScheduledReport, $this> */
     public function reports(): HasMany
     {
         return $this->hasMany(SiteIntelScheduledReport::class, 'schedule_id');

@@ -21,6 +21,16 @@ final class ParserRunSourceRequestBudget
         $this->exhausted = false;
 
         try {
+            return $this->executeWithinBudget($callback);
+        } finally {
+            $this->run = $previousRun;
+            $this->exhausted = $previousExhausted;
+        }
+    }
+
+    private function executeWithinBudget(callable $callback): mixed
+    {
+        try {
             $result = $callback();
             if ($this->exhausted) {
                 throw new ParserRunSourceRequestBudgetExceeded;
@@ -35,9 +45,6 @@ final class ParserRunSourceRequestBudget
             }
 
             throw $exception;
-        } finally {
-            $this->run = $previousRun;
-            $this->exhausted = $previousExhausted;
         }
     }
 

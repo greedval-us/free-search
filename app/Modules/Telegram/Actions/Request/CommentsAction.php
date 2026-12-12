@@ -8,10 +8,15 @@ use App\Modules\Telegram\Actions\AbstractTelegramAction;
 use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 use Closure;
 use danog\DialogId\DialogId;
+use danog\MadelineProto\API;
+use Illuminate\Support\Sleep;
 use RuntimeException;
+use Throwable;
 
 class CommentsAction extends AbstractTelegramAction
 {
+    public function __construct(private readonly ParserRunSourceRequestBudget $budget) {}
+
     public function execute(
         string $channelId,
         array $postIds,
@@ -35,35 +40,8 @@ class CommentsAction extends AbstractTelegramAction
 
         foreach ($postIds as $postId) {
             try {
-                $source = $this->publicSource($client, $channelId);
-                if ($source === null) {
-                    throw new RuntimeException('Telegram source is unavailable.');
-                }
-                $thread = $this->resolveThread(
-                    $source,
-                    $postId,
-                    fn (): ?array => PublicTelegramSource::resolveDiscussion(
-                        $source,
-                        fn (array $peer): array => $this->executeWithRetry(
-                            fn () => $client->getFullInfo(DialogId::fromSupergroupOrChannelId((int) $peer['channel_id'])),
-                            ['channel' => $channelId],
-                        ),
-                        function (int $id) use ($client): array {
-                            app(ParserRunSourceRequestBudget::class)->charge();
-
-                            return $client->getInfo($id);
-                        },
-                        fn (string $username): array => PublicTelegramSource::refreshedInfo($client, $username),
-                    ),
-                    fn (array $peer, int $id): array => $this->executeWithRetry(
-                        fn () => $client->messages->getDiscussionMessage(peer: $peer, msg_id: $id),
-                        ['channel' => $channelId, 'post_id' => $id],
-                    ),
-                );
-
-                if ($delayMs > 0) {
-                    usleep($delayMs * 1000);
-                }
+                $thread = $this->threadForPost($client, $channelId, $postId);
+                $this->pause($delayMs);
 
                 $commentsPage = $this->loadComments(
                     request: fn (array $parameters): array => $client->messages->getReplies(...$parameters),
@@ -82,7 +60,7 @@ class CommentsAction extends AbstractTelegramAction
                     'has_more' => $commentsPage['has_more'],
                     'total' => $commentsPage['total'],
                 ];
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $this->logError($e, ['channel' => $channelId, 'post_id' => $postId]);
 
                 $results[] = [
@@ -97,6 +75,42 @@ class CommentsAction extends AbstractTelegramAction
         }
 
         return $results;
+    }
+
+    /** @return array{peer: array, id: int} */
+    private function threadForPost(API $client, string $channelId, int $postId): array
+    {
+        $source = $this->publicSource($client, $channelId);
+        if ($source === null) {
+            throw new RuntimeException('Telegram source is unavailable.');
+        }
+
+        return $this->resolveThread(
+            $source,
+            $postId,
+            fn (): ?array => $this->discussion($client, $channelId, $source),
+            fn (array $peer, int $id): array => $this->executeWithRetry(
+                fn () => $client->messages->getDiscussionMessage(peer: $peer, msg_id: $id),
+                ['channel' => $channelId, 'post_id' => $id],
+            ),
+        );
+    }
+
+    private function discussion(API $client, string $channelId, array $source): ?array
+    {
+        return PublicTelegramSource::resolveDiscussion(
+            $source,
+            fn (array $peer): array => $this->executeWithRetry(
+                fn () => $client->getFullInfo(DialogId::fromSupergroupOrChannelId((int) $peer['channel_id'])),
+                ['channel' => $channelId],
+            ),
+            function (int $id) use ($client): array {
+                $this->budget->charge();
+
+                return $client->getInfo($id);
+            },
+            fn (string $username): array => PublicTelegramSource::refreshedInfo($client, $username),
+        );
     }
 
     /** @return array{peer: array, id: int} */
@@ -141,74 +155,81 @@ class CommentsAction extends AbstractTelegramAction
         int $delayMs
     ): array {
         $messages = [];
-        $nextOffsetId = $offsetId;
-        $hasMore = false;
+        $nextOffsetId = null;
         $total = 0;
 
         for ($page = 1; $page <= $maxPages; $page++) {
-            $response = $this->executeWithRetry(
-                callback: fn () => $request([
-                    'peer' => $peer,
-                    'msg_id' => $postId,
-                    'offset_id' => $nextOffsetId,
-                    'offset_date' => 0,
-                    'add_offset' => 0,
-                    'limit' => $limit,
-                    'max_id' => 0,
-                    'min_id' => 0,
-                    'hash' => [],
-                ]),
-                context: ['post_id' => $postId, 'page' => $page]
-            );
-
-            if (! in_array($response['_'] ?? '', ['messages.messages', 'messages.messagesSlice', 'messages.channelMessages'], true)
-                || ! is_array($response['messages'] ?? null) || ! array_is_list($response['messages'])) {
-                throw new RuntimeException('Telegram returned an invalid comments page.');
-            }
-            $batch = $response['messages'];
-            foreach ($batch as $message) {
-                if (! is_array($message) || (int) ($message['id'] ?? 0) <= 0
-                    || ! PublicTelegramSource::matchesPeer($message['peer_id'] ?? null, (int) $peer['channel_id'])) {
-                    throw new RuntimeException('Telegram returned an invalid comment.');
-                }
-            }
-            $total = (int) ($response['count'] ?? $total);
-
-            if (empty($batch)) {
-                $hasMore = false;
+            $batch = $this->readPage($request, $peer, $postId, $limit, $offsetId, $page);
+            $total = $batch['total'] ?? $total;
+            $nextOffsetId = $batch['next_offset_id'];
+            if ($nextOffsetId === null) {
                 break;
             }
 
-            foreach ($batch as $message) {
-                $messages[] = $message;
-            }
-
-            $ids = array_values(array_filter(array_map(
-                static fn ($message): int => (int) (is_array($message) ? ($message['id'] ?? 0) : ($message->id ?? 0)),
-                $batch,
-            ), static fn (int $id): bool => $id > 0));
-            $previousOffsetId = $nextOffsetId;
-            $nextOffsetId = $ids === [] ? 0 : min($ids);
-            if ($nextOffsetId <= 0 || ($previousOffsetId > 0 && $nextOffsetId >= $previousOffsetId)) {
-                throw new RuntimeException('Telegram comment pagination did not advance.');
-            }
-
-            $hasMore = true;
-
-            if ($page >= $maxPages) {
-                break;
-            }
-
-            if ($delayMs > 0) {
-                usleep($delayMs * 1000);
+            array_push($messages, ...$batch['messages']);
+            $offsetId = $nextOffsetId;
+            if ($page < $maxPages) {
+                $this->pause($delayMs);
             }
         }
 
         return [
             'messages' => $messages,
-            'next_offset_id' => $hasMore ? $nextOffsetId : null,
-            'has_more' => $hasMore,
+            'next_offset_id' => $nextOffsetId,
+            'has_more' => $nextOffsetId !== null,
             'total' => $total,
         ];
+    }
+
+    /** @return array{messages: list<array>, next_offset_id: int|null, total: int|null} */
+    private function readPage(Closure $request, array $peer, int $postId, int $limit, int $offsetId, int $page): array
+    {
+        $response = $this->executeWithRetry(
+            callback: fn () => $request([
+                'peer' => $peer,
+                'msg_id' => $postId,
+                'offset_id' => $offsetId,
+                'offset_date' => 0,
+                'add_offset' => 0,
+                'limit' => $limit,
+                'max_id' => 0,
+                'min_id' => 0,
+                'hash' => [],
+            ]),
+            context: ['post_id' => $postId, 'page' => $page],
+        );
+
+        $messages = $response['messages'] ?? null;
+        if (! in_array($response['_'] ?? '', ['messages.messages', 'messages.messagesSlice', 'messages.channelMessages'], true)
+            || ! is_array($messages) || ! array_is_list($messages)) {
+            throw new RuntimeException('Telegram returned an invalid comments page.');
+        }
+
+        $nextOffsetId = null;
+        foreach ($messages as $message) {
+            if (! is_array($message) || (int) ($message['id'] ?? 0) <= 0
+                || ! PublicTelegramSource::matchesPeer($message['peer_id'] ?? null, (int) $peer['channel_id'])) {
+                throw new RuntimeException('Telegram returned an invalid comment.');
+            }
+            $id = (int) $message['id'];
+            $nextOffsetId = $nextOffsetId === null ? $id : min($nextOffsetId, $id);
+        }
+
+        if ($nextOffsetId !== null && $offsetId > 0 && $nextOffsetId >= $offsetId) {
+            throw new RuntimeException('Telegram comment pagination did not advance.');
+        }
+
+        return [
+            'messages' => $messages,
+            'next_offset_id' => $nextOffsetId,
+            'total' => isset($response['count']) ? (int) $response['count'] : null,
+        ];
+    }
+
+    private function pause(int $delayMs): void
+    {
+        if ($delayMs > 0) {
+            Sleep::for($delayMs)->milliseconds();
+        }
     }
 }

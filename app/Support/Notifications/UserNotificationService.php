@@ -107,10 +107,6 @@ final class UserNotificationService
         $plan = strtoupper((string) $subscription->plan);
         $endsAt = $subscription->ends_at;
 
-        if ($endsAt === null) {
-            return;
-        }
-
         $this->sendUniqueWithinWindow(
             user: $user,
             fingerprint: sprintf(
@@ -208,10 +204,6 @@ final class UserNotificationService
     ): void {
         $plan = strtoupper((string) $subscription->plan);
         $endsAt = $subscription->ends_at;
-
-        if ($endsAt === null) {
-            return;
-        }
 
         $this->sendUniqueWithinWindow(
             user: $user,

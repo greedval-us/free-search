@@ -84,7 +84,7 @@ final readonly class TelegramCommentCollector
             throw new RuntimeException('Telegram comment pagination did not advance.');
         }
 
-        if ($hasMore && $nextOffsetId > 0) {
+        if ($hasMore) {
             $cursor['commentOffsetId'] = $nextOffsetId;
         } else {
             $cursor['commentPostIndex'] = $postIndex + 1;

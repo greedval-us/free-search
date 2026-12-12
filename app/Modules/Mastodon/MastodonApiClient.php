@@ -92,7 +92,7 @@ final class MastodonApiClient implements MastodonGatewayInterface
         return [
             'items' => $items,
             'pagination' => [
-                'nextMaxId' => $this->extractNextMaxId((string) $response->header('Link', '')),
+                'nextMaxId' => $this->extractNextMaxId($response->header('Link')),
             ],
         ];
     }
@@ -162,13 +162,7 @@ final class MastodonApiClient implements MastodonGatewayInterface
                 throw new ExternalServiceRequestException('errors.api.mastodon.request_failed', 502, 'mastodon_invalid_response');
             }
 
-            $url = $matches[1] ?? '';
-
-            if ($url === '') {
-                throw new ExternalServiceRequestException('errors.api.mastodon.request_failed', 502, 'mastodon_invalid_response');
-            }
-
-            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            parse_str((string) parse_url($matches[1], PHP_URL_QUERY), $query);
             $maxId = $query['max_id'] ?? null;
             if (! is_string($maxId) || preg_match('/^[0-9]+$/D', $maxId) !== 1) {
                 throw new ExternalServiceRequestException('errors.api.mastodon.request_failed', 502, 'mastodon_invalid_response');

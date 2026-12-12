@@ -38,7 +38,8 @@ final class SiteIntelHttpClient
             }
 
             $body = '';
-            while (! $stream->eof()) {
+            $finished = $stream->eof();
+            while (! $finished) {
                 // Also bound alternate handlers/fakes without casting the entire stream.
                 $chunk = $stream->read(min(8192, $limit - strlen($body) + 1));
                 if (strlen($chunk) > $limit - strlen($body)) {
@@ -47,7 +48,8 @@ final class SiteIntelHttpClient
                         'site_intel_response_too_large',
                     );
                 }
-                if ($chunk === '' && ! $stream->eof()) {
+                $finished = $stream->eof();
+                if ($chunk === '' && ! $finished) {
                     throw new ConnectionException('Unable to finish reading the Site Intel response.');
                 }
                 $body .= $chunk;

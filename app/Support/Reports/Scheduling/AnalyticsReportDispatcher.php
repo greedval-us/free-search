@@ -2,7 +2,7 @@
 
 namespace App\Support\Reports\Scheduling;
 
-use App\Models\ScheduledAnalyticsReport;
+use App\Models\ScheduledReport;
 use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Bus;
@@ -13,7 +13,7 @@ use Throwable;
 final class AnalyticsReportDispatcher
 {
     /**
-     * @param  class-string<ScheduledAnalyticsReport>  $model
+     * @param  class-string<ScheduledReport>  $model
      * @param  Closure(int, string): ShouldQueue  $makeJob
      * @param  Closure(int, string, string): void  $fail
      * @param  list<int>|null  $reportIds  Null selects the next scheduled batch.
@@ -34,8 +34,13 @@ final class AnalyticsReportDispatcher
             $query->whereKey($reportIds);
         }
 
+        $reports = $query->get(['id', 'status', 'attempt_count', 'lease_token'])->lazy();
+        if ($reportIds === null) {
+            $reports = $reports->takeUntilTimeout(ReportMaintenance::phaseDeadline());
+        }
+
         $count = 0;
-        foreach ($query->get(['id', 'status', 'attempt_count', 'lease_token']) as $report) {
+        foreach ($reports as $report) {
             // Preserve a queued job across long backlogs. Fence a crashed processing worker with a new token.
             $pendingToken = $report->status === $model::PENDING ? $report->lease_token : null;
             $token = $pendingToken ?? (string) Str::uuid();

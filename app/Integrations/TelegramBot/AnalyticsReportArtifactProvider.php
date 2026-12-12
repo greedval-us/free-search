@@ -2,11 +2,14 @@
 
 namespace App\Integrations\TelegramBot;
 
+use App\Models\ScheduledReport;
 use App\Models\TelegramAnalyticsReport;
-use Illuminate\Database\Eloquent\Model;
 
+/** @extends FeatureReportArtifactProvider<TelegramAnalyticsReport> */
 final readonly class AnalyticsReportArtifactProvider extends FeatureReportArtifactProvider
 {
+    protected const TARGET_PREFIX = '@';
+
     public function key(): string
     {
         return 'analytics_report';
@@ -27,22 +30,12 @@ final readonly class AnalyticsReportArtifactProvider extends FeatureReportArtifa
         return 'telegram-analytics';
     }
 
-    protected function view(Model $report): string
+    protected function view(ScheduledReport $report): string
     {
         return 'reports.telegram.analytics';
     }
 
-    protected function listingColumns(): array
-    {
-        return ['id', 'schedule_id', 'chat_username', 'date_from', 'date_to'];
-    }
-
-    protected function label(Model $report): string
-    {
-        return '@'.$report->chat_username.' / '.$this->periodLabel($report);
-    }
-
-    protected function viewData(Model $report): array
+    protected function viewData(ScheduledReport $report): array
     {
         $data = $report->data;
         $previousReport = $data['previousReport'] ?? null;

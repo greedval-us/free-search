@@ -61,7 +61,7 @@ class RequestPayloadSanitizer
     }
 
     /**
-     * @param  array<string, mixed>  $payload
+     * @param  array<array-key, mixed>  $payload
      * @return array<string, mixed>
      */
     public function sanitize(array $payload, array $additionalMaskedKeys = []): array

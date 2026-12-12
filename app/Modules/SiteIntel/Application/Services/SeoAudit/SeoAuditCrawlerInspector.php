@@ -49,7 +49,7 @@ final class SeoAuditCrawlerInspector
 
         $sitemapFromRobots = '';
         if ($content !== '' && preg_match('/^sitemap:\s*(.+)$/im', $content, $match) === 1) {
-            $sitemapFromRobots = trim((string) ($match[1] ?? ''));
+            $sitemapFromRobots = trim($match[1]);
         }
 
         return [

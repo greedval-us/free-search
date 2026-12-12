@@ -23,7 +23,7 @@ final class TelegramBotLinkIndexPage extends AdminIndexPage
 
         return [
             ID::make()->sortable(),
-            Text::make(__('admin_panel.fields.user'), 'user_id', static fn (BotLink $link): string => $link->user?->email ?? '-'),
+            Text::make(__('admin_panel.fields.user'), 'user_id', static fn (BotLink $link): string => $link->user->email ?? '-'),
             Text::make(__('admin_panel.fields.telegram_id'), 'telegram_id'),
             Text::make(__('admin_bot.locale'), 'locale')->sortable(),
             Text::make(__('admin_bot.access'), 'access', static fn (BotLink $link): string => __('admin_bot.'.($access->allows($link) ? 'allowed' : 'restricted'))),

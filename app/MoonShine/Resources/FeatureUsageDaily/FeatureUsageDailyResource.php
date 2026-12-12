@@ -12,7 +12,7 @@ use MoonShine\MenuManager\Attributes\Order;
 use MoonShine\Support\Attributes\Icon;
 
 /**
- * @extends ReadOnlyModelResource<FeatureUsageDaily, FeatureUsageDailyIndexPage, null, null>
+ * @extends ReadOnlyModelResource<FeatureUsageDaily, FeatureUsageDailyIndexPage>
  */
 #[Icon('chart-bar')]
 #[Order(6)]

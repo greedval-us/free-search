@@ -2,6 +2,8 @@
 
 namespace App\Modules\NewsMediaIntel\Application\Support;
 
+use App\Modules\NewsMediaIntel\Domain\DTO\NewsSearchOptionsDTO;
+
 final class NewsMediaIntelConfig
 {
     /**
@@ -80,6 +82,18 @@ final class NewsMediaIntelConfig
     public function searxngMaxPages(): int
     {
         return $this->searxngMaxPages;
+    }
+
+    public function withSearchDefaults(NewsSearchOptionsDTO $options): NewsSearchOptionsDTO
+    {
+        return new NewsSearchOptionsDTO(
+            categories: $options->categories,
+            language: $options->language !== '' ? $options->language : $this->searxngLanguage,
+            timeRange: $options->timeRange ?? $this->searxngTimeRange(),
+            safeSearch: $options->safeSearch === -1 ? $this->searxngSafeSearch : $options->safeSearch,
+            engines: $options->engines,
+            maxPages: $options->maxPages > 0 ? min(NewsSearchInputPolicy::MAX_PAGES, $options->maxPages) : $this->searxngMaxPages,
+        );
     }
 
     public function searxngTimeoutSeconds(): int

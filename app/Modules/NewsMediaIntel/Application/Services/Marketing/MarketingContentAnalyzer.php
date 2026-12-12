@@ -63,7 +63,7 @@ final readonly class MarketingContentAnalyzer
         $questions = [];
         foreach ($mentions as $index => $mention) {
             preg_match_all('/[^\r\n.!?؟]+[?؟]/u', $mention->title.'. '.$mention->snippet, $matches);
-            foreach ($matches[0] ?? [] as $question) {
+            foreach ($matches[0] as $question) {
                 $this->addQuestion($questions, $question, 'result', $index, $mention->link);
             }
         }

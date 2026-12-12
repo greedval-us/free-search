@@ -14,6 +14,7 @@ final readonly class TrackingReports
 
     public function __construct(private TrackingConfig $config) {}
 
+    /** @return Builder<TelegramTracking> */
     public function available(int $userId): Builder
     {
         return TelegramTracking::query()->forUser($userId)->where(fn ($query) => $query

@@ -6,6 +6,7 @@ use App\Http\Controllers\Telegram\TelegramParserController;
 use App\Http\Controllers\Telegram\TelegramSearchController;
 use App\Http\Controllers\Telegram\TelegramTrackingController;
 use App\Modules\Telegram\Support\TelegramConfig;
+use App\Modules\Telegram\Support\TelegramScoreProfiles;
 use App\Support\Http\RouteThrottle;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -22,6 +23,8 @@ Route::get('telegram', static fn (TelegramConfig $config) => Inertia::render('Te
         'minPeriodDays' => $config->analyticsPeriodMinDays(),
         'maxPeriodDays' => $config->analyticsPeriodMaxDays(),
         'defaultPeriodDays' => $config->analyticsPeriodMaxDays(),
+        'scorePriorities' => $config->analyticsScorePriorities(),
+        'defaultScorePriority' => TelegramScoreProfiles::DEFAULT_PRIORITY,
     ],
     'customRangeMaxDays' => [
         'parser' => $config->parserCustomRangeMaxDays(),

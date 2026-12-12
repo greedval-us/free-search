@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Responses\ScheduledAnalyticsReportHistory;
+use App\Http\Responses\ScheduledReportHistory;
 use App\Integrations\TelegramBot\ReportDeliveryStatus;
 use App\Models\ScheduledAnalyticsReport;
 use App\Models\SocialAnalyticsSchedule;
@@ -35,7 +35,7 @@ abstract class SocialAnalyticsReportsController extends Controller
 
         return $this->jsonData([
             'schedules' => $schedules->map($this->schedulePayload(...)),
-            'reports' => ScheduledAnalyticsReportHistory::page($reports, $this->config::group()),
+            'reports' => ScheduledReportHistory::analytics($reports, $this->config::group()),
             ...$this->deliveryStatus->forUser($userId),
             'timezone' => $this->config->timezone(),
             'max'.ucfirst($field) => $this->config->integer('max_'.$field),
@@ -93,7 +93,7 @@ abstract class SocialAnalyticsReportsController extends Controller
             view: 'reports.'.$this->config::moduleKey().'.analytics', report: $saved->data,
             extraViewData: [
                 'previousReport' => $saved->data['previousReport'] ?? [],
-                'generatedAt' => $saved->completed_at?->setTimezone($saved->schedule?->timezone ?? $this->config->timezone())->format($this->reportGeneratedAtFormat()),
+                'generatedAt' => $saved->completed_at?->setTimezone($saved->schedule->timezone ?? $this->config->timezone())->format($this->reportGeneratedAtFormat()),
             ],
             download: $download, filenamePrefix: $this->config::moduleKey().'-analytics-'.$saved->id,
             filenameTarget: $saved->target(),

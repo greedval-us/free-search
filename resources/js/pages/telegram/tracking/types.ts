@@ -57,6 +57,7 @@ export type TrackingList = TrackingCapacity & {
     has_more: boolean;
     max_sources: number;
     keyword_min_length: number;
+    keyword_max_length: number;
     interval_hours: number;
     max_interval_hours: number;
     retention_days: number;

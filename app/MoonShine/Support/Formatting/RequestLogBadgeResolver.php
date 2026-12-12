@@ -16,7 +16,7 @@ final class RequestLogBadgeResolver
             return 'warning';
         }
 
-        if ($statusCode >= 200 && $statusCode < 400) {
+        if ($statusCode >= 200) {
             return 'success';
         }
 

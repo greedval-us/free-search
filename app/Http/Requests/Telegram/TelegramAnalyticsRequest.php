@@ -6,20 +6,15 @@ use App\Http\Requests\LocalizedFormRequest;
 use App\Http\Requests\Telegram\Concerns\ResolvesTelegramConfig;
 use App\Modules\Telegram\DTO\Request\TelegramAnalyticsParamsDTO;
 use App\Modules\Telegram\DTO\Request\TelegramAnalyticsRangeDTO;
+use App\Modules\Telegram\Support\TelegramScoreProfiles;
 use App\Rules\PublicTelegramUsername;
 use Carbon\Carbon;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class TelegramAnalyticsRequest extends LocalizedFormRequest
 {
     use ResolvesTelegramConfig;
-
-    private const SCORE_PRIORITIES = [
-        'balanced',
-        'reach',
-        'discussion',
-        'virality',
-    ];
 
     public function authorize(): bool
     {
@@ -35,7 +30,7 @@ class TelegramAnalyticsRequest extends LocalizedFormRequest
             'periodDays' => ['nullable', 'integer', 'min:'.$this->periodMinDays(), 'max:'.$this->periodMaxDays()],
             'dateFrom' => ['nullable', 'date_format:Y-m-d'],
             'dateTo' => ['nullable', 'date_format:Y-m-d'],
-            'scorePriority' => ['nullable', 'string', 'in:'.implode(',', self::SCORE_PRIORITIES)],
+            'scorePriority' => ['nullable', 'string', Rule::in($this->telegramConfig()->analyticsScorePriorities())],
         ];
     }
 
@@ -117,9 +112,7 @@ class TelegramAnalyticsRequest extends LocalizedFormRequest
 
     public function scorePriority(): string
     {
-        $priority = (string) ($this->validated('scorePriority') ?? 'balanced');
-
-        return in_array($priority, self::SCORE_PRIORITIES, true) ? $priority : 'balanced';
+        return $this->validated('scorePriority') ?? TelegramScoreProfiles::DEFAULT_PRIORITY;
     }
 
     public function keyword(): ?string

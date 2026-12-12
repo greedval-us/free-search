@@ -9,6 +9,7 @@ use App\Services\Access\Contracts\AccessPolicyResolverInterface;
 use App\Services\Access\Contracts\PlanQuotaResolverInterface;
 use App\Support\Access\Enums\AccountPlan;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 
 final class AccountAccessSummaryService
 {
@@ -20,6 +21,17 @@ final class AccountAccessSummaryService
     /**
      * @return array<string, mixed>
      */
+    public function forRequest(Request $request): array
+    {
+        // Billing exposes this snapshot both as a page prop and in shared auth props.
+        if (! $request->attributes->has(self::class)) {
+            $request->attributes->set(self::class, $this->forUser($request->user()));
+        }
+
+        return $request->attributes->get(self::class);
+    }
+
+    /** @return array<string, mixed> */
     public function forUser(?User $user): array
     {
         if ($user === null) {
@@ -42,8 +54,8 @@ final class AccountAccessSummaryService
             'subscription' => $subscription instanceof UserSubscription ? [
                 'plan' => $subscription->plan,
                 'status' => $subscription->status,
-                'starts_at' => $subscription->starts_at?->toISOString(),
-                'ends_at' => $subscription->ends_at?->toISOString(),
+                'starts_at' => $subscription->starts_at->toISOString(),
+                'ends_at' => $subscription->ends_at->toISOString(),
             ] : null,
             'features' => $this->featureSummaries($plan, $usage, $unlimited),
         ];

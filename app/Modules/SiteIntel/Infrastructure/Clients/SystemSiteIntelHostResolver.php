@@ -28,7 +28,7 @@ final class SystemSiteIntelHostResolver implements SiteIntelHostResolverInterfac
     {
         return array_values(array_filter(
             gethostbynamel($host) ?: [],
-            static fn (mixed $ip): bool => is_string($ip) && $ip !== '',
+            static fn (string $ip): bool => $ip !== '',
         ));
     }
 

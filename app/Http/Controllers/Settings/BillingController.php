@@ -22,7 +22,7 @@ final class BillingController extends Controller
     public function edit(Request $request): Response
     {
         return Inertia::render('settings/Billing', [
-            'access' => $this->summaryService->forUser($request->user()),
+            'access' => $this->summaryService->forRequest($request),
             'plans' => config('access.plans', []),
             // Keep the response contract; a feature flag cannot enable a missing payment integration.
             'checkoutEnabled' => false,

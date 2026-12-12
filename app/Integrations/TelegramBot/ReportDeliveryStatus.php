@@ -14,6 +14,6 @@ final readonly class ReportDeliveryStatus
     {
         $link = BotLink::query()->where('user_id', $userId)->first();
 
-        return ['botLinked' => $this->access->allows($link), 'botExportsEnabled' => $link?->exports_enabled ?? false];
+        return ['botLinked' => $this->access->allows($link), 'botExportsEnabled' => $link->exports_enabled ?? false];
     }
 }

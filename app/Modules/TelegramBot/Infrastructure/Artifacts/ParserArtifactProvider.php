@@ -39,8 +39,13 @@ final readonly class ParserArtifactProvider implements ArtifactProvider
 
     public function listing(int $userId, int $page): Paginator
     {
-        return $this->query($userId)->latest('id')->simplePaginate($this->config->integer('page_size'), ['*'], 'page', $page)
-            ->through(fn (ParserRun $run): array => ['id' => $run->id, 'label' => ucfirst($run->module).' / '.$run->started_at?->format('d.m H:i'), 'formats' => self::FORMATS]);
+        return $this->query($userId)->latest('id')
+            ->simplePaginate($this->config->integer('page_size'), ['id', 'module', 'started_at'], 'page', $page)
+            ->through(static fn (ParserRun $run): array => [
+                'id' => $run->id,
+                'label' => ucfirst($run->module).' / '.$run->started_at?->format('d.m H:i'),
+                'formats' => self::FORMATS,
+            ]);
     }
 
     public function document(int $userId, int $id, string $format, string $locale): BotDocument
@@ -90,6 +95,7 @@ final readonly class ParserArtifactProvider implements ArtifactProvider
         }
     }
 
+    /** @return Builder<ParserRun> */
     private function query(int $userId): Builder
     {
         return ParserRun::query()->where('user_id', $userId)

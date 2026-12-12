@@ -22,6 +22,7 @@ use App\MoonShine\Resources\TelegramBotDelivery\TelegramBotDeliveryResource;
 use App\MoonShine\Resources\TelegramBotLink\TelegramBotLinkResource;
 use App\MoonShine\Resources\UserSubscription\UserSubscriptionResource;
 use MoonShine\Laravel\Models\MoonshineUser;
+use MoonShine\Laravel\Models\MoonshineUserRole;
 use MoonShine\Support\Enums\Ability;
 
 final class AdminAccess
@@ -54,11 +55,9 @@ final class AdminAccess
 
     public function role(?MoonshineUser $user): ?AdminRole
     {
-        if (! $user instanceof MoonshineUser) {
-            return null;
-        }
+        $role = $user?->moonshineUserRole;
 
-        return AdminRole::fromDatabaseName($user->moonshineUserRole?->name);
+        return $role instanceof MoonshineUserRole ? AdminRole::fromDatabaseName($role->name) : null;
     }
 
     /**

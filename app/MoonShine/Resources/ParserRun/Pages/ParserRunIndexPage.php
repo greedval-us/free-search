@@ -44,7 +44,7 @@ final class ParserRunIndexPage extends AdminIndexPage
             Text::make(
                 __('admin_panel.fields.user'),
                 'user_id',
-                static fn (ParserRun $run): string => $run->user?->email ?? '-',
+                static fn (ParserRun $run): string => $run->user->email ?? '-',
             ),
             Text::make(
                 __('admin_panel.fields.module'),

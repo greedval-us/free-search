@@ -212,7 +212,7 @@ class YouTubeAnalyticsReportBuilder
     }
 
     /**
-     * @param  array<string, array<string, int|string>>  $timeline
+     * @param  array<string, array{key: string, videos: int, views: int, likes: int, comments: int}>  $timeline
      */
     private function appendTimelineRow(array &$timeline, array $video, ?string $timezone = null): void
     {

@@ -40,7 +40,7 @@ final class AdminControlAnalyticsService
             ->first();
 
         $paidSubscriptions = UserSubscription::query()
-            ->whereIn('plan', [AccountPlan::Plus->value, AccountPlan::Pro->value])
+            ->whereIn('plan', AccountPlan::paidValues())
             ->select('user_id', 'plan')
             ->selectRaw(
                 'CASE WHEN status = ? AND starts_at <= ? AND ends_at > ? THEN user_id END AS active_user_id',

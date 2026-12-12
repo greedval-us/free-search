@@ -12,8 +12,14 @@ use Illuminate\Database\Eloquent\Builder;
 use MoonShine\Contracts\UI\ComponentContract;
 use MoonShine\Laravel\Pages\Crud\IndexPage;
 use MoonShine\Laravel\QueryTags\QueryTag;
+use MoonShine\Laravel\Resources\ModelResource;
 use MoonShine\UI\Components\Table\TableBuilder;
 
+/**
+ * @template TResource of ModelResource
+ *
+ * @extends IndexPage<TResource>
+ */
 abstract class AdminIndexPage extends IndexPage
 {
     public function getSubtitle(): string
@@ -25,8 +31,12 @@ abstract class AdminIndexPage extends IndexPage
         return $subtitle === $translationKey ? '' : $subtitle;
     }
 
-    protected function modifyListComponent(ComponentContract $component): TableBuilder
+    protected function modifyListComponent(ComponentContract $component): ComponentContract
     {
+        if (! $component instanceof TableBuilder) {
+            return $component;
+        }
+
         return $component
             ->columnSelection()
             ->sticky()

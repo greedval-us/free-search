@@ -41,7 +41,7 @@ final class RequestLogIndexPage extends AdminIndexPage
             BelongsTo::make(
                 __('admin_panel.fields.user'),
                 'user',
-                formatted: static fn (?User $model): string => $model?->email ?? '-',
+                formatted: static fn (?User $model): string => $model->email ?? '-',
                 resource: AppUserResource::class,
             ),
             Text::make(__('admin_panel.fields.method'), 'method')->sortable(),

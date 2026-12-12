@@ -20,7 +20,7 @@
         "keyword": "Keyword",
         "user": "Telegram user ID"
     },
-    "matchHelp": "A word or phrase with at least {min} characters.",
+    "matchHelp": "Enter a word or phrase of {min}–{max} characters.",
     "userHelp": "The sender's numeric ID, not an @username.",
     "groups": "Groups and channels (up to {max})",
     "groupsPlaceholder": "@public_group\nhttps://t.me/public_channel",

@@ -78,6 +78,23 @@ class FeatureUsageConcurrencyTest extends TestCase
         }
     }
 
+    public function test_concurrent_pin_toggles_serialize_even_when_the_user_has_no_pins(): void
+    {
+        $this->useDedicatedDatabase();
+        $user = User::factory()->create();
+
+        try {
+            $moment = now('UTC')->toIso8601String();
+            $this->runWorkers($user, array_fill(0, 5, ['toggle-pin', 'youtube']), $moment);
+            $this->assertSame(['youtube'], $user->modulePins()->pluck('module_key')->all());
+            $this->runWorkers($user, array_fill(0, 3, ['toggle-pin', 'youtube']), $moment);
+            $this->assertFalse($user->modulePins()->exists());
+        } finally {
+            $user->delete();
+            DB::disconnect('quota_concurrency');
+        }
+    }
+
     private function useDedicatedDatabase(): void
     {
         $configuration = QuotaConcurrencyDatabase::configuration();

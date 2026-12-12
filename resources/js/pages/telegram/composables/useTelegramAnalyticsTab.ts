@@ -2,7 +2,10 @@ import { usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { useI18n } from '@/composables/useI18n';
 import type { TelegramPageProps } from '../types';
-import { useTelegramAnalytics } from './useTelegramAnalytics';
+import {
+    scorePriorityLabel,
+    useTelegramAnalytics,
+} from './useTelegramAnalytics';
 
 export const useTelegramAnalyticsTab = () => {
     const { t } = useI18n();
@@ -10,7 +13,7 @@ export const useTelegramAnalyticsTab = () => {
 
     const {
         periods,
-        PRIORITIES,
+        priorities,
         form,
         loading,
         error,
@@ -31,8 +34,7 @@ export const useTelegramAnalyticsTab = () => {
         () => page.props.customRangeMaxDays.analytics
     );
 
-    const priorityLabel = (priority: string) =>
-        t(`telegram.analytics.priority.${priority}`);
+    const priorityLabel = (priority: string) => scorePriorityLabel(t, priority);
     const analyticsPanelCollapsed = ref(false);
     const canLoadAnalytics = computed(
         () => form.chatUsername.trim().length > 0
@@ -141,7 +143,7 @@ export const useTelegramAnalyticsTab = () => {
     return {
         t,
         periods,
-        PRIORITIES,
+        priorities,
         form,
         loading,
         error,

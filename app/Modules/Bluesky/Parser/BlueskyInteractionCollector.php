@@ -73,9 +73,7 @@ final readonly class BlueskyInteractionCollector
         );
 
         foreach ($likes->items as $item) {
-            if (is_array($item)) {
-                $data->recordReaction($postUri, $postCid, BlueskyParserInteractionKind::Likes, $item);
-            }
+            $data->recordReaction($postUri, $postCid, BlueskyParserInteractionKind::Likes, $item);
         }
 
         $nextCursor = $likes->pagination['nextCursor'] ?? null;
@@ -111,9 +109,7 @@ final readonly class BlueskyInteractionCollector
         );
 
         foreach ($reposts->items as $item) {
-            if (is_array($item)) {
-                $data->recordReaction($postUri, $postCid, BlueskyParserInteractionKind::Reposts, $item);
-            }
+            $data->recordReaction($postUri, $postCid, BlueskyParserInteractionKind::Reposts, $item);
         }
 
         $nextCursor = $reposts->pagination['nextCursor'] ?? null;
@@ -181,10 +177,6 @@ final readonly class BlueskyInteractionCollector
         $items = [];
 
         foreach ($nodes as $node) {
-            if (! is_array($node)) {
-                continue;
-            }
-
             $children = is_array($node['replies'] ?? null) ? $node['replies'] : [];
             $item = $node;
             $item['replies'] = [];
