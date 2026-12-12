@@ -1,75 +1,59 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import { useI18n } from '@/composables/useI18n';
+import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
+import { useTelegramLineChart } from '../../../composables/useTelegramLineChart';
 import type { TelegramAnalyticsSummary } from '../../../types';
 
-type ActivitySeriesKey = 'messages' | 'views' | 'interactions';
-type TimelineBucket = TelegramAnalyticsSummary['summary']['timeline'][number];
-type ChartPadding = {
-    top: number;
-    right: number;
-    bottom: number;
-    left: number;
-};
-type ActivitySeries = {
-    key: ActivitySeriesKey;
-    label: string;
-    color: string;
-    values: number[];
-};
-type Dot = {
-    cx: number;
-    cy: number;
-    value: number;
-};
-
-defineProps<{
-    totalMessages: number;
-    timeline: TimelineBucket[];
-    chartWidth: number;
-    chartHeight: number;
-    padding: ChartPadding;
-    chartInnerWidth: number;
-    chartInnerHeight: number;
-    hoveredIndex: number | null;
-    hoveredBucket: TimelineBucket | null;
-    hoverEntries: Array<{
-        key: ActivitySeriesKey;
-        label: string;
-        color: string;
-        value: number;
-    }>;
-    hoverCardWidth: number;
-    hoverCardHeight: number;
-    hoverCardX: number;
-    hoverCardY: number;
-    yTicks: Array<{
-        y: number;
-        value: number;
-    }>;
-    trendSeries: ActivitySeries[];
-    displayedTrendSeries: ActivitySeries[];
-    visibleSeries: Record<ActivitySeriesKey, boolean>;
-    points: (values: number[]) => string;
-    pointDots: (values: number[]) => Dot[];
-    hoverZone: (index: number) => { x: number; width: number };
-    xForIndex: (index: number) => number;
-    toggleSeries: (key: ActivitySeriesKey) => void;
-}>();
-
-const emit = defineEmits<{
-    'update:hoveredIndex': [value: number | null];
-}>();
-
 const { t, locale } = useI18n();
+const { formatNumber } = useLocaleFormatters(locale);
 
-const formatNumber = (value: number | null | undefined) => {
-    const numeric = Number(value);
+const props = defineProps<{
+    totalMessages: number;
+    timeline: TelegramAnalyticsSummary['summary']['timeline'];
+}>();
+const metrics = [
+    { key: 'messages', color: '#38bdf8' },
+    { key: 'views', color: '#f97316' },
+    { key: 'interactions', color: '#22c55e' },
+] as const;
+const trendSeries = computed(() =>
+    metrics.map(({ key, color }) => ({
+        key,
+        color,
+        label: t(`telegram.analytics.charts.${key}`),
+        values: props.timeline.map((bucket) => bucket[key]),
+    }))
+);
 
-    return new Intl.NumberFormat(locale.value).format(
-        Number.isFinite(numeric) ? numeric : 0
-    );
-};
+const padding = { top: 24, right: 20, bottom: 42, left: 20 };
+const hoverCardWidth = 206;
+const {
+    chartWidth,
+    chartHeight,
+    chartInnerHeight,
+    chartMax,
+    displayedSeries,
+    hidden,
+    toggleSeries,
+    xForIndex,
+    hoverZone,
+    hoveredIndex,
+    hoverEntries,
+    hoverCardX,
+} = useTelegramLineChart(trendSeries, padding, hoverCardWidth);
+const hoveredBucket = computed(() =>
+    hoveredIndex.value === null ? null : props.timeline[hoveredIndex.value]
+);
+const hoverCardHeight = computed(() => 38 + hoverEntries.value.length * 16);
+const hoverCardY = padding.top + 10;
+const yTicks = computed(() =>
+    [1, 0.75, 0.5, 0.25, 0].map((ratio) => ({
+        y: padding.top + chartInnerHeight * (1 - ratio),
+        value: Math.round(chartMax.value * ratio),
+    }))
+);
 </script>
 
 <template>
@@ -103,7 +87,7 @@ const formatNumber = (value: number | null | undefined) => {
             class="mt-4 overflow-hidden rounded-lg border border-border/70 bg-background/80 p-3"
         >
             <svg
-                viewBox="0 0 920 280"
+                :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
                 class="h-auto w-full"
                 role="img"
                 :aria-label="t('telegram.analytics.charts.activity')"
@@ -131,22 +115,22 @@ const formatNumber = (value: number | null | undefined) => {
                     stroke-linejoin="round"
                 >
                     <path
-                        v-for="series in displayedTrendSeries"
+                        v-for="series in displayedSeries"
                         :key="series.key"
-                        :d="points(series.values)"
+                        :d="series.path"
                         fill="none"
                         :stroke="series.color"
                         stroke-width="3"
                     />
                     <g
-                        v-for="series in displayedTrendSeries"
+                        v-for="series in displayedSeries"
                         :key="`${series.key}-dots`"
                     >
                         <circle
-                            v-for="dot in pointDots(series.values)"
-                            :key="`${series.key}-${dot.value}-${dot.cx}`"
-                            :cx="dot.cx"
-                            :cy="dot.cy"
+                            v-for="dot in series.dots"
+                            :key="`${series.key}-${dot.x}`"
+                            :cx="dot.x"
+                            :cy="dot.y"
                             r="3.5"
                             :fill="series.color"
                         />
@@ -162,8 +146,8 @@ const formatNumber = (value: number | null | undefined) => {
                         :width="hoverZone(index).width"
                         :height="chartInnerHeight"
                         fill="transparent"
-                        @mouseenter="emit('update:hoveredIndex', index)"
-                        @mouseleave="emit('update:hoveredIndex', null)"
+                        @mouseenter="hoveredIndex = index"
+                        @mouseleave="hoveredIndex = null"
                     />
                 </g>
 
@@ -223,13 +207,7 @@ const formatNumber = (value: number | null | undefined) => {
                     <text
                         v-for="(bucket, index) in timeline"
                         :key="bucket.key"
-                        :x="
-                            padding.left +
-                            (timeline.length > 1
-                                ? (chartInnerWidth / (timeline.length - 1)) *
-                                  index
-                                : 0)
-                        "
+                        :x="xForIndex(index)"
                         :y="chartHeight - 12"
                         text-anchor="middle"
                         class="fill-muted-foreground text-[11px]"
@@ -259,7 +237,7 @@ const formatNumber = (value: number | null | undefined) => {
                 type="button"
                 class="rounded-lg border px-3 py-2 text-left transition"
                 :class="
-                    visibleSeries[series.key]
+                    !hidden.has(series.key)
                         ? 'cursor-pointer border-border/70 bg-background/80 hover:bg-accent/50'
                         : 'cursor-pointer border-border/40 bg-background/40 opacity-55 hover:opacity-80'
                 "

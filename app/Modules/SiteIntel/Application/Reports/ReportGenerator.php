@@ -70,9 +70,9 @@ final readonly class ReportGenerator
 
     public function announce(int $reportId): void
     {
-        $report = SiteIntelScheduledReport::query()->where('status', SiteIntelScheduledReport::COMPLETED)
-            ->whereNull('completion_notified_at')->find($reportId);
-        if ($report === null) {
+        $pending = SiteIntelScheduledReport::query()->whereKey($reportId)
+            ->where('status', SiteIntelScheduledReport::COMPLETED)->whereNull('completion_notified_at')->exists();
+        if (! $pending) {
             return;
         }
         try {

@@ -7,21 +7,18 @@ import {
     validScheduleTiming,
 } from '@/features/scheduled-reports/constants';
 import { useScheduledReports } from '@/features/scheduled-reports/useScheduledReports';
-import {
-    DEFAULT_SEO_AUDIT_OPTIONS,
-    SCHEDULED_CRAWL_LIMIT,
-    SEO_AUDIT_PLATFORMS,
-} from '../lib/seo-audit-options';
+import { useSeoAuditOptions } from '../lib/seo-audit-options';
 import { normalizeReportTarget } from './target-input';
 import type { ReportSchedule, ReportScheduleForm, ReportsList } from './types';
 
 export const useSiteIntelReports = () => {
     const { t } = useI18n();
+    const { defaults, crawlLimit, platforms } = useSeoAuditOptions();
     const form = ref<ReportScheduleForm>({
         ...initialScheduleFields(),
         targets: '',
         reportType: 'analytics',
-        ...DEFAULT_SEO_AUDIT_OPTIONS,
+        ...defaults,
     });
     const reports = useScheduledReports<ReportsList, ReportSchedule>({
         namespace: 'siteIntelReports',
@@ -78,9 +75,9 @@ export const useSiteIntelReports = () => {
             ) &&
             (form.value.reportType !== 'seo-audit' ||
                 (Number.isInteger(form.value.crawlLimit) &&
-                    form.value.crawlLimit >= SCHEDULED_CRAWL_LIMIT.min &&
-                    form.value.crawlLimit <= SCHEDULED_CRAWL_LIMIT.max &&
-                    SEO_AUDIT_PLATFORMS.some(
+                    form.value.crawlLimit >= crawlLimit.min &&
+                    form.value.crawlLimit <= crawlLimit.max &&
+                    platforms.some(
                         ({ value }) => value === form.value.platformType
                     )))
     );
@@ -93,9 +90,7 @@ export const useSiteIntelReports = () => {
                 name: form.value.name.trim(),
                 timezone: form.value.timezone.trim(),
                 targets: targets.value,
-                ...(form.value.reportType === 'seo-audit'
-                    ? {}
-                    : DEFAULT_SEO_AUDIT_OPTIONS),
+                ...(form.value.reportType === 'seo-audit' ? {} : defaults),
             },
             () => {
                 form.value.name = '';

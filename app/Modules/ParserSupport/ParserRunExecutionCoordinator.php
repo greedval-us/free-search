@@ -16,9 +16,7 @@ final readonly class ParserRunExecutionCoordinator
     public function __construct(
         private ParserRunConfig $config,
         private ParserRunRecovery $recovery,
-        private ParserRunResourceBudget $resourceBudget,
-        private ParserRunSourceRequestBudget $sourceBudget,
-        private ParserRunTelemetry $telemetry,
+        private ParserRunStepExecutor $steps,
         private ParserRunJobDispatcherInterface $jobDispatcher,
         private ParserRunStateMachine $stateMachine,
         private ParserRunLifecycleManager $lifecycleManager,
@@ -114,77 +112,12 @@ final readonly class ParserRunExecutionCoordinator
         }
 
         try {
-            $before = $runStore->get($userId, $runId);
-            if (! $this->shouldContinue($before)) {
-                return $before === null ? null : $runStore->mutate($userId, $runId, static fn (array $state): array => $state);
-            }
-            if ($checkpointVersion !== null && (int) ($before['cursor']['checkpointVersion'] ?? 0) !== $checkpointVersion) {
-                return null;
+            [$before, $charged] = $this->steps->reserve($runStore, $userId, $runId, $checkpointVersion, $snapshotBuilder);
+            if (! $charged || $before === null) {
+                return $before;
             }
 
-            $reason = $this->resourceBudget->exhaustionReason($before);
-            if ($reason !== null) {
-                $this->telemetry->record('Parser run resource budget exhausted.', $runStore->module(), $runId, $checkpointVersion, $reason,
-                    ['step_attempts' => (int) ($before['resources']['stepAttempts'] ?? 0)],
-                );
-
-                return $runStore->mutate($userId, $runId,
-                    fn (array $current): array => $current === $before ? $this->resourceBudget->fail($current, $reason, $snapshotBuilder) : $current,
-                );
-            }
-            if ((int) ($before['cursor']['nextAdvanceAt'] ?? 0) > now()->timestamp) {
-                return $runStore->get($userId, $runId);
-            }
-            if ((int) ($before['cursor']['stepRetryUntil'] ?? PHP_INT_MAX) <= now()->timestamp) {
-                return $runStore->mutate($userId, $runId, fn (array $current): array => $current === $before
-                    ? $this->stateMachine->advance($current, static fn (array $state): array => $state, now()->timestamp, $this->config->stepDelaySeconds(), $this->config->queueEnabled(), $snapshotBuilder, __('errors.api.service_unavailable'))
-                    : $current,
-                );
-            }
-
-            // Charge before I/O so worker crashes and retries cannot reset the total attempt budget.
-            $charged = false;
-            $reserved = $runStore->mutate($userId, $runId,
-                function (array $current) use ($before, &$charged): array {
-                    if ($current !== $before) {
-                        return $current;
-                    }
-                    $charged = true;
-
-                    return $this->resourceBudget->chargeAttempt($current);
-                },
-            );
-            if (! $charged || ! $this->shouldContinue($reserved)) {
-                return $reserved;
-            }
-            $before = $reserved;
-
-            // External calls must not hold the writer lock needed by stop().
-            $startedAt = hrtime(true);
-            $outcome = 'step_error';
-            try {
-                try {
-                    $after = $this->sourceBudget->duringRun($runStore->module(), $userId, $runId,
-                        fn (): array => $this->stateMachine->advance(
-                            $before,
-                            $advance,
-                            now()->timestamp,
-                            $this->config->stepDelaySeconds(),
-                            $this->config->queueEnabled(),
-                            $snapshotBuilder,
-                            __('errors.api.service_unavailable'),
-                        ),
-                    );
-                    $after = $this->resourceBudget->constrainCheckpoint($before, $after, $snapshotBuilder);
-                } catch (ParserRunSourceRequestBudgetExceeded) {
-                    $after = $this->resourceBudget->fail($before, 'source_requests', $snapshotBuilder);
-                }
-                $outcome = (string) ($after['resources']['exhausted'] ?? $after['status'] ?? 'unknown');
-            } finally {
-                $this->telemetry->record('Parser run step measured.', $runStore->module(), $runId, $checkpointVersion, $outcome,
-                    ['duration_ms' => (int) ((hrtime(true) - $startedAt) / 1000000)],
-                );
-            }
+            $after = $this->steps->collect($runStore->module(), $userId, $runId, $checkpointVersion, $before, $advance, $snapshotBuilder);
             if ($before === $after) {
                 return $runStore->get($userId, $runId);
             }
@@ -194,6 +127,7 @@ final readonly class ParserRunExecutionCoordinator
                 $runId,
                 // A stop or a newer checkpoint wins over this in-flight step.
                 static fn (array $current): array => $current === $before ? $after : $current,
+                expected: $before,
             );
         } finally {
             $lock->release();

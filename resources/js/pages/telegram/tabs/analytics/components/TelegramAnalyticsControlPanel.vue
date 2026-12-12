@@ -10,18 +10,15 @@ import {
 } from 'lucide-vue-next';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import { useI18n } from '@/composables/useI18n';
-import type {
-    AnalyticsPeriod,
-    ScorePriority,
-} from '../../../composables/useTelegramAnalytics';
+import type { ScorePriority } from '../../../composables/useTelegramAnalytics';
 
 defineProps<{
-    periods: readonly AnalyticsPeriod[];
+    periods: readonly number[];
     priorities: readonly ScorePriority[];
     collapsed: boolean;
     chatUsername: string;
     keyword: string;
-    periodDays: AnalyticsPeriod;
+    periodDays: number;
     dateFrom: string;
     dateTo: string;
     scorePriority: ScorePriority;
@@ -42,7 +39,7 @@ const emit = defineEmits<{
     'update:keyword': [value: string];
     'update:dateFrom': [value: string];
     'update:dateTo': [value: string];
-    applyPreset: [value: AnalyticsPeriod];
+    applyPreset: [value: number];
     setPriority: [value: ScorePriority];
     load: [];
     openReport: [];
@@ -123,13 +120,13 @@ const inputValue = (event: Event) => (event.target as HTMLInputElement).value;
                     >{{ t('telegram.analytics.filters.period') }}</span
                 >
                 <div
-                    class="grid h-10 grid-cols-3 gap-1 rounded-xl border border-input bg-background p-1"
+                    class="flex min-h-10 flex-wrap gap-1 rounded-xl border border-input bg-background p-1"
                 >
                     <button
                         v-for="period in periods"
                         :key="period"
                         type="button"
-                        class="cursor-pointer rounded-lg px-2 text-xs transition"
+                        class="min-h-7 flex-1 cursor-pointer rounded-lg px-2 text-xs transition"
                         :class="
                             periodDays === period && !dateFrom && !dateTo
                                 ? 'bg-primary/15 text-primary'

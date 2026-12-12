@@ -175,28 +175,36 @@ const { t } = useI18n();
             :title="t('siteIntel.seoAudit.crawlBudgetTitle')"
             :hint="t('siteIntel.seoAudit.help.crawlBudget')"
         >
-            <p>
-                {{ t('siteIntel.seoAudit.crawlBudgetSource') }}:
-                <span class="text-muted-foreground">{{
-                    result.crawlBudget.source
-                }}</span>
+            <p
+                v-if="result.crawlBudget.source === 'unavailable'"
+                class="text-muted-foreground"
+            >
+                {{ t('siteIntel.seoAudit.crawlBudgetUnavailable') }}
             </p>
-            <p>
-                {{ t('siteIntel.seoAudit.crawlBudgetBotHits') }}:
-                <span class="text-muted-foreground">{{
-                    result.crawlBudget.botHits
-                }}</span>
-            </p>
-            <p>
-                {{ t('siteIntel.seoAudit.statusBuckets') }}:
-                <span class="text-muted-foreground"
-                    >{{ result.crawlBudget.statusBuckets['2xx'] }}/{{
-                        result.crawlBudget.statusBuckets['3xx']
-                    }}/{{ result.crawlBudget.statusBuckets['4xx'] }}/{{
-                        result.crawlBudget.statusBuckets['5xx']
-                    }}</span
-                >
-            </p>
+            <template v-else>
+                <p>
+                    {{ t('siteIntel.seoAudit.crawlBudgetSource') }}:
+                    <span class="text-muted-foreground">{{
+                        result.crawlBudget.source
+                    }}</span>
+                </p>
+                <p>
+                    {{ t('siteIntel.seoAudit.crawlBudgetBotHits') }}:
+                    <span class="text-muted-foreground">{{
+                        result.crawlBudget.botHits
+                    }}</span>
+                </p>
+                <p>
+                    {{ t('siteIntel.seoAudit.statusBuckets') }}:
+                    <span class="text-muted-foreground"
+                        >{{ result.crawlBudget.statusBuckets['2xx'] }}/{{
+                            result.crawlBudget.statusBuckets['3xx']
+                        }}/{{ result.crawlBudget.statusBuckets['4xx'] }}/{{
+                            result.crawlBudget.statusBuckets['5xx']
+                        }}</span
+                    >
+                </p>
+            </template>
         </SeoAuditDetailCard>
     </div>
 </template>

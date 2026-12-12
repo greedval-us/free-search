@@ -4,6 +4,7 @@ namespace App\Http\Requests\SiteIntel;
 
 use App\Models\SiteIntelReportSchedule;
 use App\Modules\SiteIntel\Application\Reports\PublicSiteTarget;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -39,9 +40,9 @@ final class SiteIntelReportScheduleRequest extends FormRequest
                     $fail(__('site_intel_reports.errors.invalid_targets'));
                 }
             }],
-            'reportType' => ['required', 'string', Rule::in(['analytics', 'seo-audit'])],
-            'crawlLimit' => ['sometimes', 'integer', 'min:3', 'max:20'],
-            'platformType' => ['sometimes', 'string', Rule::in(['auto', 'generic', 'media-platform', 'content-site', 'storefront'])],
+            'reportType' => ['required', 'string', Rule::in(SiteIntelReportSchedule::TYPES)],
+            'crawlLimit' => ['sometimes', 'integer', 'min:'.SeoAuditOptions::MIN_CRAWL_LIMIT, 'max:'.SeoAuditOptions::MAX_CRAWL_LIMIT],
+            'platformType' => ['sometimes', 'string', Rule::in(SeoAuditOptions::PLATFORM_TYPES)],
             'interval' => ['required', 'string', Rule::in(SiteIntelReportSchedule::INTERVALS)],
             'sendTime' => ['required', 'date_format:H:i'],
             'timezone' => ['required', 'timezone'],
@@ -54,7 +55,8 @@ final class SiteIntelReportScheduleRequest extends FormRequest
         return [
             'name' => $this->validated('name'), 'targets' => $this->validated('targets'),
             'report_type' => $this->validated('reportType'),
-            'crawl_limit' => (int) $this->validated('crawlLimit', 8), 'platform_type' => $this->validated('platformType', 'auto'),
+            'crawl_limit' => (int) $this->validated('crawlLimit', SeoAuditOptions::DEFAULT_CRAWL_LIMIT),
+            'platform_type' => $this->validated('platformType', SeoAuditOptions::AUTO),
             'interval' => $this->validated('interval'), 'send_time' => $this->validated('sendTime'),
             'timezone' => $this->validated('timezone'), 'send_to_bot' => (bool) $this->validated('sendToBot', false),
         ];

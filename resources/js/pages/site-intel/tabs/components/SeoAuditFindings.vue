@@ -70,7 +70,13 @@ const crawlStatusBars = computed(() => {
                 {{ t('siteIntel.seoAudit.crawlBudgetTitle') }}:
                 {{ t('siteIntel.seoAudit.statusBuckets') }}
             </p>
-            <div class="space-y-2">
+            <p
+                v-if="result.crawlBudget.source === 'unavailable'"
+                class="text-muted-foreground"
+            >
+                {{ t('siteIntel.seoAudit.crawlBudgetUnavailable') }}
+            </p>
+            <div v-else class="space-y-2">
                 <div v-for="item in crawlStatusBars" :key="item.key">
                     <div
                         class="mb-1 flex items-center justify-between text-[11px] text-muted-foreground"

@@ -133,7 +133,7 @@ class YouTubeAnalyticsReportsTest extends TestCase
         $mock = $this->mock(ScheduledYouTubeAnalytics::class);
         $mock->shouldReceive('build')->once()->with('@example',
             Mockery::on(fn ($from) => $from instanceof CarbonImmutable && $from->format('Y-m-d H:i:sP') === '2026-10-08 21:00:00+00:00'),
-            Mockery::on(fn ($to) => $to instanceof CarbonImmutable && $to->format('Y-m-d H:i:sP') === '2026-10-09 20:59:59+00:00'),
+            Mockery::on(fn ($to) => $to instanceof CarbonImmutable && $to->format('Y-m-d H:i:s.uP') === '2026-10-09 20:59:59.999999+00:00'),
             'Europe/Moscow')
             ->andThrow(new RuntimeException('private upstream message'));
         $mock->shouldReceive('build')->once()->andReturn($data);
@@ -261,6 +261,28 @@ class YouTubeAnalyticsReportsTest extends TestCase
         $this->assertSame('delayed report', $report->fresh()->data['marker']);
         Bus::assertDispatchedTimes(GenerateAnalyticsReport::class, 4);
         Event::assertDispatchedTimes(AnalyticsReportCompleted::class, 1);
+    }
+
+    public function test_failed_redispatch_keeps_the_original_pending_job_and_backs_off(): void
+    {
+        $user = User::factory()->create();
+        $this->createSchedule($user);
+        $this->travelTo(CarbonImmutable::parse('2026-10-10 08:00:00', 'UTC'));
+        Bus::shouldReceive('dispatch')->once()->andReturn(null);
+        Bus::shouldReceive('dispatch')->once()->andThrow(new RuntimeException('queue offline'));
+        $scheduler = app(AnalyticsReportScheduler::class);
+        $this->assertSame(1, $scheduler->maintain());
+        $original = YouTubeAnalyticsReport::query()->sole();
+        $this->assertNotNull($original->lease_token);
+
+        $this->travel(config('youtube_analytics_reports.lease_seconds') + 1)->seconds();
+        $this->assertSame(0, $scheduler->dispatch());
+        $pending = $original->fresh();
+        $this->assertSame($original->lease_token, $pending->lease_token);
+        $this->assertNull($pending->lease_until);
+        $this->assertSame(0, $pending->attempt_count);
+        $this->assertTrue($pending->available_at->isFuture());
+        $this->assertSame(0, $scheduler->dispatch([$original->id]));
     }
 
     public function test_stale_dispatch_snapshot_cannot_override_a_new_retry_backoff(): void

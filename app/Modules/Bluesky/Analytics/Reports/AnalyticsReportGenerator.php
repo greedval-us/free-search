@@ -71,9 +71,9 @@ final readonly class AnalyticsReportGenerator
 
     public function announce(int $reportId): void
     {
-        $report = BlueskyAnalyticsReport::query()->where('status', BlueskyAnalyticsReport::COMPLETED)
-            ->whereNull('completion_notified_at')->find($reportId);
-        if ($report === null) {
+        $pending = BlueskyAnalyticsReport::query()->whereKey($reportId)
+            ->where('status', BlueskyAnalyticsReport::COMPLETED)->whereNull('completion_notified_at')->exists();
+        if (! $pending) {
             return;
         }
         try {

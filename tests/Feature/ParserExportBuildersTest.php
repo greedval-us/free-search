@@ -228,6 +228,36 @@ class ParserExportBuildersTest extends TestCase
         $this->assertSame(2, $sheets[3]->rows[0][5]);
     }
 
+    public function test_telegram_summary_matches_detail_rows_and_sender_ids_stay_in_first_seen_order(): void
+    {
+        app()->setLocale('en');
+        $builder = app(TelegramParserExportBuilder::class);
+        $sheets = $builder->buildSheets([
+            'chatUsername' => ' @news ',
+            'messages' => [
+                ['media' => ['hasMedia' => true], 'gifts' => ['hasGift' => true],
+                    'reactions' => [['emoji' => 'X', 'count' => 3], null, ['count' => 2]],
+                    'reactionSenderIds' => [9, '9', 0, -1, 4]],
+                ['reactions' => [['reaction' => 'Y', 'count' => 1]]],
+                null,
+            ],
+            'commentsIndex' => [['reactions' => [['count' => 7]]], ['reactions' => null]],
+            'reactionsIndex' => [['senderIds' => [9, 0, '4', 9, -2, 7]]],
+        ]);
+
+        $this->assertSame(['Summary', 'Messages', 'Comments', 'Reactions'], array_column($sheets, 'title'));
+        $summary = $this->rowsByField($sheets[0]);
+        $this->assertSame('https://t.me/news', $summary['Channel URL']);
+        $this->assertSame(1, $summary['Messages with media']);
+        $this->assertSame(1, $summary['Messages with gifts']);
+        $this->assertSame(6, $summary['Total message reactions']);
+        $this->assertSame(7, $summary['Total comment reactions']);
+        $this->assertSame([5, 'X x3; Reaction x2', 2], array_slice($sheets[1]->rows[0], 6, 3));
+        $this->assertSame([0, ''], array_slice($sheets[2]->rows[1], 4, 2));
+        $this->assertSame([3, '9, 4, 7'], array_slice($sheets[3]->rows[0], 6, 2));
+        $this->assertSame(0, $this->rowsByField($builder->buildSheets([])[0])['Total message reactions']);
+    }
+
     public function test_mastodon_export_builder_includes_profile_and_engagement_summary_metrics(): void
     {
         app()->setLocale('en');
@@ -334,6 +364,30 @@ class ParserExportBuildersTest extends TestCase
         $this->assertSame(['K'], $statusesSheet->hyperlinkColumns);
         $this->assertSame(['B', 'C', 'F', 'G', 'H', 'I', 'J'], $statusesSheet->centeredColumns);
         $this->assertSame(72, $statusesSheet->columnWidths['L']);
+    }
+
+    public function test_bluesky_summary_counts_received_engagement_but_only_authored_content_flags(): void
+    {
+        app()->setLocale('en');
+        $builder = new BlueskyParserExportBuilder(BlueskyModuleConfig::fromArray([], 'UTC'));
+        $sheets = $builder->buildSheets([
+            'postsIndex' => [null, ['languages' => ['en', ' en ', ''], 'likeCount' => 1]],
+            'authoredRepliesIndex' => [['languages' => ['ru', 'en'], 'hasLinks' => true, 'likeCount' => 2]],
+            'receivedRepliesIndex' => [['languages' => ['de'], 'hasMedia' => true, 'hasLinks' => true, 'likeCount' => 3]],
+            'reactionsIndex' => [
+                ['kind' => 'like', 'actor' => ['did' => ' did:example ']],
+                ['kind' => 'repost', 'actor' => ['did' => 'did:example']],
+                null,
+            ],
+        ]);
+
+        $summary = $this->rowsByField($sheets[0]);
+        $this->assertSame(0, $summary['Posts with media']);
+        $this->assertSame(1, $summary['Posts with links']);
+        $this->assertSame(2, $summary['Unique languages']);
+        $this->assertSame(6, $summary['Total likes']);
+        $this->assertSame(1, $summary['Unique reactors']);
+        $this->assertSame(0, $this->rowsByField($builder->buildSheets([])[0])['Unique reactors']);
     }
 
     public function test_bluesky_export_builder_includes_profile_content_and_reaction_aggregates(): void

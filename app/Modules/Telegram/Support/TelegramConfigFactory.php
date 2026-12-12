@@ -17,7 +17,7 @@ final class TelegramConfigFactory
         $search = $this->arrayAt($config, ['search']);
         $parser = $this->arrayAt($config, ['parser']);
 
-        $riskMedium = max(0, $this->intValue($fraud, ['risk_medium_threshold'], 30));
+        $riskMedium = max(0, $this->intValue($fraud, ['risk_medium_threshold'], TelegramFraudConfig::DEFAULTS['risk_medium_threshold']));
         $periodMinDays = max(1, $this->intValue($analytics, ['period_min_days'], 1));
 
         return new TelegramConfig(
@@ -37,11 +37,11 @@ final class TelegramConfigFactory
             analyticsAudienceHourMax: $this->intValue($audience, ['hour_max'], 23),
             analyticsFraudPostRules: $this->arrayAt($fraud, ['post_rules']),
             analyticsFraudTriggerRules: $this->arrayAt($fraud, ['triggers']),
-            analyticsFraudSuspiciousPostExcerptLength: max(1, $this->intValue($fraud, ['suspicious_post_excerpt_length'], 160)),
-            analyticsFraudSuspiciousPostsLimit: max(1, $this->intValue($fraud, ['suspicious_posts_limit'], 5)),
-            analyticsFraudRiskMaxScore: max(1, $this->intValue($fraud, ['risk_max_score'], 100)),
+            analyticsFraudSuspiciousPostExcerptLength: max(1, $this->intValue($fraud, ['suspicious_post_excerpt_length'], TelegramFraudConfig::DEFAULTS['suspicious_post_excerpt_length'])),
+            analyticsFraudSuspiciousPostsLimit: max(1, $this->intValue($fraud, ['suspicious_posts_limit'], TelegramFraudConfig::DEFAULTS['suspicious_posts_limit'])),
+            analyticsFraudRiskMaxScore: max(1, $this->intValue($fraud, ['risk_max_score'], TelegramFraudConfig::DEFAULTS['risk_max_score'])),
             analyticsFraudRiskMediumThreshold: $riskMedium,
-            analyticsFraudRiskHighThreshold: max($riskMedium, $this->intValue($fraud, ['risk_high_threshold'], 60)),
+            analyticsFraudRiskHighThreshold: max($riskMedium, $this->intValue($fraud, ['risk_high_threshold'], TelegramFraudConfig::DEFAULTS['risk_high_threshold'])),
             analyticsScoreProfiles: $this->normalizeScoreProfiles($scoreProfiles),
             searchMessagesLimitDefault: max(1, $this->intValue($search, ['messages_limit_default'], 20)),
             searchMessagesLimitMax: max(1, $this->intValue($search, ['messages_limit_max'], 100)),

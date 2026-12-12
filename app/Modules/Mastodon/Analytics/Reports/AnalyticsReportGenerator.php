@@ -71,9 +71,9 @@ final readonly class AnalyticsReportGenerator
 
     public function announce(int $reportId): void
     {
-        $report = MastodonAnalyticsReport::query()->where('status', MastodonAnalyticsReport::COMPLETED)
-            ->whereNull('completion_notified_at')->find($reportId);
-        if ($report === null) {
+        $pending = MastodonAnalyticsReport::query()->whereKey($reportId)
+            ->where('status', MastodonAnalyticsReport::COMPLETED)->whereNull('completion_notified_at')->exists();
+        if (! $pending) {
             return;
         }
         try {

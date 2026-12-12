@@ -314,7 +314,7 @@
             "accessibility": "SEO-related accessibility checks: missing alt attributes, heading order and basic semantic issues.",
             "linkGraph": "Internal/external outlinks and orphan-page risk based on discovered linking patterns.",
             "international": "Hreflang consistency, x-default presence and language cluster coverage across crawled pages.",
-            "crawlBudget": "Bot-hit and status distribution signals from available logs. If logs are not connected, this section is limited."
+            "crawlBudget": "Search bot requests and HTTP response codes from this site's access log over the last seven days."
         },
         "errors": {
             "targetRequired": "Enter URL or domain.",
@@ -423,6 +423,7 @@
         "hreflangClusters": "Language clusters",
         "crawlBudgetTitle": "Crawl budget",
         "crawlBudgetSource": "Data source",
+        "crawlBudgetUnavailable": "No log data is available for this site. This does not affect the score.",
         "crawlBudgetBotHits": "Bot hits (7d)",
         "scoreProfile": "Scoring profile",
         "profile": {

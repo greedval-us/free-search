@@ -2,6 +2,7 @@
 
 namespace App\Modules\ParserSupport;
 
+use App\Modules\ParserSupport\Enums\ParserRunStatus;
 use Carbon\CarbonImmutable;
 use Throwable;
 
@@ -53,14 +54,21 @@ final readonly class ParserRunResourceBudget
         if ($this->recordsExceedLimit($after)) {
             return $this->fail($before, 'records', $snapshotBuilder);
         }
-        $preview = $after;
-        if ($snapshotBuilder !== null && ! is_array($preview['result'] ?? null)) {
-            $preview['result'] = $snapshotBuilder($preview);
+        // Running steps store only collected data. Build the export once, at finalization.
+        if ($this->size($after) <= $this->config->maxCheckpointBytes()) {
+            return $after;
+        }
+        if ($snapshotBuilder !== null && is_array($after['result'] ?? null) && is_array($after['data'] ?? null)
+            && ParserRunStatus::tryFrom((string) ($after['status'] ?? ''))?->isDownloadable()) {
+            $after['result'] = null;
+            $after['resources']['deferredResult'] = true;
+            // Finalization metadata must not invalidate data already admitted at the byte limit.
+            if ($after['data'] === ($before['data'] ?? null) || $this->size($after) <= $this->config->maxCheckpointBytes()) {
+                return $after;
+            }
         }
 
-        return $this->size($preview) <= $this->config->maxCheckpointBytes()
-            ? $after
-            : $this->fail($before, 'checkpoint_bytes', $snapshotBuilder);
+        return $this->fail($before, 'checkpoint_bytes', $snapshotBuilder);
     }
 
     /**

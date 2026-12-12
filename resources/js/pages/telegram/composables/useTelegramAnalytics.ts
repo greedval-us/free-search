@@ -4,21 +4,19 @@ import { apiRequest, resolveClientErrorMessage } from '@/lib/api';
 import { getDocumentLocale } from '@/lib/locale';
 import { report, summary } from '@/routes/telegram/analytics';
 import { customRangeError, shiftDate } from '../date-range';
-import type { TelegramAnalyticsSummary } from '../types';
+import type { TelegramAnalyticsSummary, TelegramPageProps } from '../types';
 
-export type AnalyticsPeriod = 1 | 3 | 7;
 export type ScorePriority = 'balanced' | 'reach' | 'discussion' | 'virality';
 
 export type TelegramAnalyticsForm = {
     chatUsername: string;
     keyword: string;
-    periodDays: AnalyticsPeriod;
+    periodDays: number;
     dateFrom: string;
     dateTo: string;
     scorePriority: ScorePriority;
 };
 
-const PERIODS: readonly AnalyticsPeriod[] = [1, 3, 7];
 const PRIORITIES: readonly ScorePriority[] = [
     'balanced',
     'reach',
@@ -38,29 +36,46 @@ const extractYmdFromIso = (value: string | null | undefined): string | null => {
 
 export const useTelegramAnalytics = (
     t: Translate,
+    limits: TelegramPageProps['analyticsLimits'],
     customRangeMaxDays: () => number
 ) => {
     const form = reactive<TelegramAnalyticsForm>({
         chatUsername: '',
         keyword: '',
-        periodDays: 7 as AnalyticsPeriod,
+        periodDays: limits.defaultPeriodDays,
         dateFrom: '',
         dateTo: '',
         scorePriority: 'balanced' as ScorePriority,
     });
 
     const loading = ref(false);
-    const comparisonLoading = ref(false);
     const error = ref<string | null>(null);
     const payload = ref<TelegramAnalyticsSummary | null>(null);
     const previousPayload = ref<TelegramAnalyticsSummary | null>(null);
+
+    const { minPeriodDays, maxPeriodDays } = limits;
+    // Saved queries can have a valid period that isn't one of the shortcuts.
+    const periods = computed(() =>
+        [...new Set([...limits.periodDays, form.periodDays])].sort(
+            (a, b) => a - b
+        )
+    );
 
     const periodLabel = computed(() => {
         if (form.dateFrom && form.dateTo) {
             return `${form.dateFrom} -> ${form.dateTo}`;
         }
 
-        return t(`telegram.analytics.periods.${form.periodDays}`);
+        const key = `telegram.analytics.periods.${form.periodDays}`;
+        const label = t(key);
+
+        return label === key
+            ? new Intl.NumberFormat(getDocumentLocale(), {
+                  style: 'unit',
+                  unit: 'day',
+                  unitDisplay: 'long',
+              }).format(form.periodDays)
+            : label;
     });
 
     const normalizedChatUsername = () =>
@@ -82,6 +97,10 @@ export const useTelegramAnalytics = (
         const snapshotFrom = extractYmdFromIso(snapshot?.range.dateFrom);
         const snapshotTo = extractYmdFromIso(snapshot?.range.dateTo);
 
+        // An allowed preset can be longer than the limit for custom date ranges.
+        const usePreset =
+            snapshot && snapshot.range.periodDays > customRangeMaxDays();
+
         if (snapshotFrom && snapshotTo) {
             dateFrom = snapshotFrom;
             dateTo = snapshotTo;
@@ -97,22 +116,26 @@ export const useTelegramAnalytics = (
             scorePriority: snapshot?.score.priority ?? form.scorePriority,
             locale: getDocumentLocale(),
             keyword: keyword || undefined,
-            ...(dateFrom || dateTo
+            ...(!usePreset && (dateFrom || dateTo)
                 ? { dateFrom, dateTo }
-                : { periodDays: form.periodDays }),
+                : {
+                      periodDays: snapshot?.range.periodDays ?? form.periodDays,
+                  }),
         };
     };
 
-    const applyPreset = (days: AnalyticsPeriod) => {
-        form.periodDays = days;
+    const applyPreset = (days: number) => {
+        form.periodDays = Math.max(
+            minPeriodDays,
+            Math.min(maxPeriodDays, days)
+        );
         form.dateFrom = '';
         form.dateTo = '';
     };
 
-    const setPriority = (priority: ScorePriority) => {
-        form.scorePriority = PRIORITIES.includes(priority)
-            ? priority
-            : 'balanced';
+    const setPriority = (priority: string) => {
+        form.scorePriority =
+            PRIORITIES.find((value) => value === priority) ?? 'balanced';
     };
 
     const loadAnalytics = async () => {
@@ -136,7 +159,6 @@ export const useTelegramAnalytics = (
         }
 
         loading.value = true;
-        comparisonLoading.value = false;
         error.value = null;
         previousPayload.value = null;
 
@@ -185,23 +207,6 @@ export const useTelegramAnalytics = (
         window.open(url, '_blank', 'noopener,noreferrer');
     };
 
-    const trendMax = computed(() => {
-        const buckets = payload.value?.summary.timeline ?? [];
-
-        return Math.max(
-            1,
-            ...buckets.map((bucket) =>
-                Math.max(
-                    bucket.messages,
-                    bucket.views,
-                    bucket.replies,
-                    bucket.reactions,
-                    bucket.interactions
-                )
-            )
-        );
-    });
-
     const totalMessages = computed(
         () => payload.value?.summary.totals.messages ?? 0
     );
@@ -210,17 +215,15 @@ export const useTelegramAnalytics = (
     );
 
     return {
-        PERIODS,
+        periods,
         PRIORITIES,
         form,
         loading,
-        comparisonLoading,
         error,
         payload,
         previousPayload,
         periodLabel,
         dateLimits,
-        trendMax,
         totalMessages,
         activePriority,
         applyPreset,

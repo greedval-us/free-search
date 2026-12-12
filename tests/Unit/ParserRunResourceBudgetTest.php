@@ -46,6 +46,28 @@ class ParserRunResourceBudgetTest extends TestCase
         return $cases;
     }
 
+    public function test_terminal_metadata_can_exceed_the_limit_only_when_collected_data_is_unchanged(): void
+    {
+        $budget = new ParserRunResourceBudget(ParserRunConfig::fromArray(['limits' => ['max_checkpoint_bytes' => 4096]]), new ParserRunLifecycleManager);
+        $before = ['status' => 'running', 'resources' => ['stepAttempts' => 1], 'data' => ['content' => ''], 'result' => null];
+        $before['data']['content'] = str_repeat('x', 4096 - strlen(json_encode($before)));
+        $snapshot = static fn (array $run): array => $run['data'];
+        $after = [...$before, 'status' => 'completed', 'result' => $snapshot($before)];
+
+        $accepted = $budget->constrainCheckpoint($before, $after, $snapshot);
+        $this->assertSame('completed', $accepted['status']);
+        $this->assertSame($before['data'], $accepted['data']);
+        $this->assertNull($accepted['result']);
+        $this->assertTrue($accepted['resources']['deferredResult']);
+
+        $after['data']['content'] .= 'a';
+        $after['result'] = $snapshot($after);
+        $rejected = $budget->constrainCheckpoint($before, $after, $snapshot);
+        $this->assertSame('failed', $rejected['status']);
+        $this->assertSame('checkpoint_bytes', $rejected['resources']['exhausted']);
+        $this->assertSame($before['data'], $rejected['data']);
+    }
+
     public function test_a_checkpoint_exactly_at_the_byte_limit_is_kept_and_one_byte_over_is_failed(): void
     {
         $budget = new ParserRunResourceBudget(ParserRunConfig::fromArray(['limits' => ['max_checkpoint_bytes' => 4096]]), new ParserRunLifecycleManager);

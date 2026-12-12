@@ -1,69 +1,82 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import { useI18n } from '@/composables/useI18n';
+import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
+import { useTelegramLineChart } from '../../../composables/useTelegramLineChart';
 import type { TelegramAnalyticsSummary } from '../../../types';
 
-type OpinionLeader =
-    TelegramAnalyticsSummary['summary']['opinionLeaders'][number];
-type ChartPadding = {
-    top: number;
-    right: number;
-    bottom: number;
-    left: number;
-};
-type LeaderSeries = {
-    key: string;
-    label: string;
-    color: string;
-    values: number[];
-};
-type LeaderDay = {
-    dayKey: string;
-    dayLabel: string;
-};
-
-defineProps<{
-    leaders: OpinionLeader[];
-    chartWidth: number;
-    chartHeight: number;
-    chartPadding: ChartPadding;
-    chartInnerWidth: number;
-    chartInnerHeight: number;
-    hoveredIndex: number | null;
-    visibleSeries: Record<string, boolean>;
-    leaderX: (index: number) => number;
-    dayAxis: LeaderDay[];
-    series: LeaderSeries[];
-    displayedSeries: LeaderSeries[];
-    hoverEntries: Array<{
-        key: string;
-        label: string;
-        color: string;
-        value: number;
-    }>;
-    hoverCardWidth: number;
-    hoverCardHeight: number;
-    hoverCardX: number;
-    hoverDayLabel: string;
-    hoverX: number;
-    points: (values: number[]) => string;
-    dots: (values: number[]) => Array<{ x: number; y: number; value: number }>;
-    toggleSeries: (key: string) => void;
-}>();
-
-const emit = defineEmits<{
-    'update:hoveredIndex': [value: number | null];
-}>();
-
 const { t, locale } = useI18n();
+const { formatNumber } = useLocaleFormatters(locale);
 
-const formatNumber = (value: number | null | undefined) => {
-    const numeric = Number(value);
+const props = defineProps<{
+    leaders: TelegramAnalyticsSummary['summary']['opinionLeaders'];
+    daily: TelegramAnalyticsSummary['summary']['opinionLeadersDaily'];
+}>();
+const colors = [
+    '#38bdf8',
+    '#22c55e',
+    '#f97316',
+    '#eab308',
+    '#ec4899',
+    '#a78bfa',
+    '#14b8a6',
+    '#ef4444',
+];
 
-    return new Intl.NumberFormat(locale.value).format(
-        Number.isFinite(numeric) ? numeric : 0
-    );
-};
+const dayAxis = computed(() =>
+    Array.from(
+        new Map(
+            props.daily.map(({ dayKey, dayLabel }) => [
+                dayKey,
+                { dayKey, dayLabel },
+            ])
+        ).values()
+    )
+);
+const series = computed(() => {
+    const scores = new Map<string, Map<string, number>>();
+
+    for (const row of props.daily) {
+        const days = scores.get(row.authorKey) ?? new Map<string, number>();
+        days.set(row.dayKey, Number(row.score) || 0);
+        scores.set(row.authorKey, days);
+    }
+
+    return props.leaders.map((leader, index) => ({
+        key: leader.authorKey,
+        label: (leader.authorLabel || `ID ${leader.authorId ?? '-'}`).trim(),
+        color: colors[index % colors.length],
+        values: dayAxis.value.map(
+            (day) => scores.get(leader.authorKey)?.get(day.dayKey) ?? 0
+        ),
+    }));
+});
+const chartPadding = { top: 24, right: 24, bottom: 58, left: 20 };
+const hoverCardWidth = 250;
+const {
+    chartWidth,
+    chartHeight,
+    chartInnerHeight,
+    displayedSeries,
+    hidden,
+    toggleSeries,
+    xForIndex,
+    hoverZone,
+    hoveredIndex,
+    hoverEntries,
+    hoverCardX,
+    hoverX,
+} = useTelegramLineChart(series, chartPadding, hoverCardWidth);
+const rankedEntries = computed(() =>
+    [...hoverEntries.value].sort((a, b) => b.value - a.value)
+);
+const hoverCardHeight = computed(() => 36 + hoverEntries.value.length * 16);
+const hoverDayLabel = computed(() =>
+    hoveredIndex.value === null
+        ? ''
+        : (dayAxis.value[hoveredIndex.value]?.dayLabel ?? '')
+);
 </script>
 
 <template>
@@ -96,7 +109,7 @@ const formatNumber = (value: number | null | undefined) => {
             class="mt-4 overflow-hidden rounded-lg border border-border/70 bg-background/80 p-3"
         >
             <svg
-                viewBox="0 0 920 280"
+                :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
                 class="h-auto w-full"
                 role="img"
                 :aria-label="t('telegram.analytics.charts.opinionLeaders')"
@@ -120,7 +133,7 @@ const formatNumber = (value: number | null | undefined) => {
                     <path
                         v-for="item in displayedSeries"
                         :key="item.key"
-                        :d="points(item.values)"
+                        :d="item.path"
                         fill="none"
                         :stroke="item.color"
                         stroke-width="3"
@@ -130,7 +143,7 @@ const formatNumber = (value: number | null | undefined) => {
                         :key="`${item.key}-dots`"
                     >
                         <circle
-                            v-for="(dot, index) in dots(item.values)"
+                            v-for="(dot, index) in item.dots"
                             :key="`${item.key}-${index}`"
                             :cx="dot.x"
                             :cy="dot.y"
@@ -144,22 +157,13 @@ const formatNumber = (value: number | null | undefined) => {
                     <rect
                         v-for="(day, index) in dayAxis"
                         :key="`leader-zone-${day.dayKey}`"
-                        :x="
-                            leaderX(index) -
-                            (dayAxis.length > 1
-                                ? chartInnerWidth / (dayAxis.length - 1) / 2
-                                : chartInnerWidth / 2)
-                        "
+                        :x="hoverZone(index).x"
                         :y="chartPadding.top"
-                        :width="
-                            dayAxis.length > 1
-                                ? chartInnerWidth / (dayAxis.length - 1)
-                                : chartInnerWidth
-                        "
+                        :width="hoverZone(index).width"
                         :height="chartInnerHeight"
                         fill="transparent"
-                        @mouseenter="emit('update:hoveredIndex', index)"
-                        @mouseleave="emit('update:hoveredIndex', null)"
+                        @mouseenter="hoveredIndex = index"
+                        @mouseleave="hoveredIndex = null"
                     />
                 </g>
 
@@ -191,7 +195,7 @@ const formatNumber = (value: number | null | undefined) => {
                         {{ hoverDayLabel }}
                     </text>
                     <g
-                        v-for="(entry, row) in hoverEntries"
+                        v-for="(entry, row) in rankedEntries"
                         :key="`leader-tooltip-${entry.key}`"
                     >
                         <circle
@@ -216,7 +220,7 @@ const formatNumber = (value: number | null | undefined) => {
                     <text
                         v-for="(day, index) in dayAxis"
                         :key="`leader-label-${day.dayKey}`"
-                        :x="leaderX(index)"
+                        :x="xForIndex(index)"
                         :y="chartHeight - 12"
                         text-anchor="middle"
                         class="fill-muted-foreground text-[11px]"
@@ -234,7 +238,7 @@ const formatNumber = (value: number | null | undefined) => {
                 type="button"
                 class="cursor-pointer rounded-md border px-3 py-2 text-left text-xs transition"
                 :class="
-                    visibleSeries[item.key] === false
+                    hidden.has(item.key)
                         ? 'border-border/70 bg-background/40 text-muted-foreground'
                         : 'border-border/70 bg-background/70 text-foreground hover:bg-accent/60'
                 "
@@ -245,8 +249,7 @@ const formatNumber = (value: number | null | undefined) => {
                         class="inline-block h-2.5 w-2.5 rounded-full"
                         :style="{
                             backgroundColor: item.color,
-                            opacity:
-                                visibleSeries[item.key] === false ? 0.35 : 1,
+                            opacity: hidden.has(item.key) ? 0.35 : 1,
                         }"
                     />
                     {{ item.label }}

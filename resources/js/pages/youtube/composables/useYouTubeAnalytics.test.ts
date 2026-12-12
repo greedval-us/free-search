@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useYouTubeAnalytics } from './useYouTubeAnalytics';
 
+const request = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api', () => ({ apiRequest: request }));
+
 const limits = {
     periodDays: [2, 5, 9],
     defaultPeriodDays: 5,
@@ -15,6 +18,33 @@ const analytics = (customRangeMaxDays = limits.customRangeMaxDays) =>
 
 describe('YouTube analytics settings', () => {
     afterEach(() => vi.unstubAllGlobals());
+
+    it('keeps the channel snapshot when switching modes and updates it after a successful video analysis', async () => {
+        const open = vi.fn();
+        vi.stubGlobal('window', { open });
+        const state = analytics();
+        request.mockResolvedValue({ ok: true, data: {} });
+        Object.assign(state.form.value, {
+            channelId: ' @channel ',
+            dateFrom: '2026-03-01',
+            dateTo: '2026-03-03',
+        });
+        const pending = state.runAnalytics();
+        state.form.value.mode = 'video';
+        state.applyPreset(2);
+        await pending;
+        expect(state.canUseReportActions.value).toBe(true);
+        state.openReport();
+        state.form.value.videoId = ' test-video ';
+        await state.runAnalytics();
+        state.form.value.videoId = 'other';
+        state.downloadReport();
+
+        expect(open.mock.calls.map(([url]) => url)).toEqual([
+            '/youtube/analytics/report?mode=channel&channelId=%40channel&periodDays=5&dateFrom=2026-03-01&dateTo=2026-03-03&locale=en',
+            '/youtube/analytics/report?mode=video&videoId=test-video&locale=en&download=1',
+        ]);
+    });
 
     it.each([
         [9, 9],

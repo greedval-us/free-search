@@ -9,13 +9,36 @@ class YouTubeAnalyticsReportBuilder
 {
     private const TOP_TAGS_LIMIT = 20;
 
+    private const TOP_VIDEOS_LIMIT = 50;
+
     private const DEFAULT_LEADERS_LIMIT = 5;
+
+    /**
+     * @param  list<array<string, mixed>>  $videos
+     * @param  array<string, mixed>|null  $focusVideo
+     * @return array<string, mixed>
+     */
+    public function summary(array $videos, ?array $focusVideo = null, ?string $timezone = null): array
+    {
+        $totals = $this->totals($videos);
+        $distribution = $this->distribution($videos, $timezone);
+        $topVideos = $this->topBy($videos, 'views', self::TOP_VIDEOS_LIMIT);
+
+        return [
+            'totals' => $totals,
+            'distribution' => $distribution,
+            'leaders' => $this->leaders($videos, $topVideos),
+            'insights' => $this->insights($topVideos[0] ?? null, $focusVideo, $totals['engagementRate'], $distribution['duration']),
+            'topTags' => $this->topTags($videos),
+            'topVideos' => $topVideos,
+        ];
+    }
 
     /**
      * @param  array<int, array<string, mixed>>  $videos
      * @return array<string, mixed>
      */
-    public function totals(array $videos): array
+    private function totals(array $videos): array
     {
         if ($videos === []) {
             return $this->emptyTotals();
@@ -44,7 +67,7 @@ class YouTubeAnalyticsReportBuilder
      * @param  array<int, array<string, mixed>>  $videos
      * @return array<string, mixed>
      */
-    public function distribution(array $videos, ?string $timezone = null): array
+    private function distribution(array $videos, ?string $timezone): array
     {
         $timeline = [];
         $duration = YouTubeDurationBucket::emptyDistribution();
@@ -76,23 +99,26 @@ class YouTubeAnalyticsReportBuilder
 
     /**
      * @param  array<int, array<string, mixed>>  $videos
+     * @param  list<array<string, mixed>>  $topVideos
      * @return array<string, array<int, array<string, mixed>>>
      */
-    public function leaders(array $videos): array
+    private function leaders(array $videos, array $topVideos): array
     {
-        return [
-            'byViews' => $this->topBy($videos, 'views'),
-            'byLikes' => $this->topBy($videos, 'likes'),
-            'byComments' => $this->topBy($videos, 'comments'),
-            'byEngagement' => $this->topBy($videos, 'engagementRate'),
-        ];
+        $leaders = ['byViews' => array_slice($topVideos, 0, self::DEFAULT_LEADERS_LIMIT)];
+        foreach (['byLikes' => 'likes', 'byComments' => 'comments', 'byEngagement' => 'engagementRate'] as $key => $metric) {
+            // A hidden counter cannot be ranked alongside known zeroes.
+            $known = array_filter($videos, static fn (array $video): bool => isset($video[$metric]));
+            $leaders[$key] = $this->topBy($known, $metric);
+        }
+
+        return $leaders;
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $videos
      * @return array<int, array{tag: string, count: int}>
      */
-    public function topTags(array $videos): array
+    private function topTags(array $videos): array
     {
         $tags = [];
 
@@ -117,18 +143,17 @@ class YouTubeAnalyticsReportBuilder
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $videos
+     * @param  array<string, mixed>|null  $top
+     * @param  array<string, mixed>|null  $focusVideo
+     * @param  array<string, int>  $duration
      * @return array<int, array<string, string>>
      */
-    public function insights(array $videos, ?array $focusVideo = null): array
+    private function insights(?array $top, ?array $focusVideo, float $engagementRate, array $duration): array
     {
-        if ($videos === []) {
+        if ($top === null) {
             return [];
         }
 
-        $totals = $this->totals($videos);
-        $top = $this->topBy($videos, 'views')[0] ?? null;
-        $duration = $this->distribution($videos)['duration'];
         $dominantDuration = array_keys($duration, max($duration), true)[0] ?? YouTubeDurationBucket::Medium->value;
 
         return array_values(array_filter([
@@ -137,15 +162,15 @@ class YouTubeAnalyticsReportBuilder
                 'label' => 'Focus video',
                 'value' => (string) $focusVideo['title'],
             ] : null,
-            $top !== null ? [
+            [
                 'key' => 'top_video',
                 'label' => 'Top video by views',
                 'value' => (string) $top['title'],
-            ] : null,
+            ],
             [
                 'key' => 'engagement',
                 'label' => 'Engagement rate',
-                'value' => $totals['engagementRate'].'%',
+                'value' => $engagementRate.'%',
             ],
             [
                 'key' => 'duration_mix',
@@ -159,7 +184,7 @@ class YouTubeAnalyticsReportBuilder
      * @param  array<int, array<string, mixed>>  $videos
      * @return array<int, array<string, mixed>>
      */
-    public function topBy(array $videos, string $field, int $limit = self::DEFAULT_LEADERS_LIMIT): array
+    private function topBy(array $videos, string $field, int $limit = self::DEFAULT_LEADERS_LIMIT): array
     {
         usort($videos, fn (array $a, array $b): int => ($b[$field] ?? 0) <=> ($a[$field] ?? 0));
 

@@ -24,11 +24,17 @@ Frontend: `resources/js/pages/Telegram.vue`, `pages/telegram/tabs/*`, composable
 
 Для комментариев к посту канала сервис проверяет публичность связанной группы, получает исходное сообщение ветки через [`messages.getDiscussionMessage`](https://core.telegram.org/method/messages.getDiscussionMessage) и загружает ответы через [`messages.getReplies`](https://core.telegram.org/method/messages.getReplies).
 
+Повтор сохранённого запроса комментариев открывает ветку по `chatUsername` и `postId` с первой страницы ответов, даже если самого поста уже нет на первой странице канала. Для следующей страницы сохраняются канал и лимит исходного запроса. Кнопка «Найти» возвращает к поиску сообщений. Ссылки в старых записях пересобираются из сохранённых параметров, если в них есть `postId`.
+
 ## Configuration
 
 Обязательны `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` и хотя бы одна valid session. `MADELINEPROTO_SESSION_PATH`, `MADELINEPROTO_LOG_PATH` и `OSINT_TELEGRAM_*` управляют storage/limits/analytics. Session pool автоматически round-robin распределяет requests по `session*.madeline`. См. [Telegram sessions](../operations/telegram-session.md).
 
 Размер страницы сообщений задают `OSINT_TELEGRAM_MESSAGES_LIMIT_DEFAULT` и `OSINT_TELEGRAM_MESSAGES_LIMIT_MAX` (20 и 100). Для комментариев действуют `OSINT_TELEGRAM_COMMENTS_LIMIT_DEFAULT` и `OSINT_TELEGRAM_COMMENTS_LIMIT_MAX` (20 и 50). Сервер ограничивает максимум диапазоном 1–100 и уменьшает значение по умолчанию до этого максимума. Форма и повтор сохранённого поиска используют те же лимиты через Inertia `searchLimits`.
+
+Готовые периоды аналитики задаются границами `OSINT_TELEGRAM_ANALYTICS_PERIOD_MIN_DAYS` и `OSINT_TELEGRAM_ANALYTICS_PERIOD_MAX_DAYS`. Сервер передаёт в `analyticsLimits` обе границы и доступные варианты из 1, 3 и 7 дней. По умолчанию выбран максимальный период. При повторе старого запроса длительность ограничивается текущими границами. Для дат, выбранных вручную, действует отдельный лимит `OSINT_TELEGRAM_ANALYTICS_CUSTOM_RANGE_MAX_DAYS`.
+
+Пороговые значения `OSINT_TELEGRAM_ANALYTICS_FRAUD_*` задаются в `config/osint/telegram.php`. Значения по умолчанию собраны в `TelegramFraudConfig::DEFAULTS`. Оценка отдельной публикации определяет, попадает ли она в список подозрительных. Общий балл рассчитывается по сработавшим правилам всей выборки до ограничения числа отображаемых публикаций.
 
 В аналитике `OSINT_TELEGRAM_ANALYTICS_AUDIENCE_TOP_AUTHORS_SHARE_LIMIT` задаёт число ведущих авторов для расчёта доли сообщений. Новые отчёты сохраняют это число в `summary.audience.topAuthorsLimit` и долю в `topAuthorsShare`. Поле `top5AuthorsShare` всегда содержит долю пяти ведущих авторов. Старые отчёты сохраняют исходный процент с общей подписью, поскольку в них не записано число авторов для расчёта.
 

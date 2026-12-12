@@ -25,6 +25,7 @@ abstract class JsonRunStore
     public function __construct(
         private readonly ParserRunMetadataSynchronizer $metadataSynchronizer,
         private readonly ParserRunFileStorage $files,
+        private readonly ParserRunConfig $config,
     ) {}
 
     /**
@@ -78,11 +79,13 @@ abstract class JsonRunStore
     }
 
     /**
-     * @param  callable(array<string, mixed>): array<string, mixed>  $callback
+     * @param  callable(array<string, mixed>): (array<string, mixed>|null)  $callback  Null skips a stale job without touching the checkpoint.
+     * @param  array<string, mixed>|null  $expected  State already held by the worker.
      * @return array<string, mixed>|null
      */
-    public function mutate(int $userId, string $runId, callable $callback, bool $waitForLock = true): ?array
-    {
+    public function mutate(
+        int $userId, string $runId, callable $callback, bool $waitForLock = true, ?array $expected = null,
+    ): ?array {
         if (! Str::isUuid($runId)) {
             return null;
         }
@@ -90,7 +93,7 @@ abstract class JsonRunStore
         $relativePath = $this->runPath($userId, $runId);
         $path = $this->disk()->path($relativePath);
 
-        return $this->files->withExclusiveLock($path, function () use ($userId, $runId, $relativePath, $path, $callback): ?array {
+        return $this->files->withExclusiveLock($path, function () use ($userId, $runId, $relativePath, $path, $callback, $expected): ?array {
             if (! is_file($path)) {
                 return null;
             }
@@ -100,13 +103,20 @@ abstract class JsonRunStore
             }
 
             $contents = $this->disk()->get($relativePath);
-            $run = json_decode($contents ?? '', true, flags: JSON_THROW_ON_ERROR);
+            // The reservation was saved with encodeRun(). Reuse its arrays only on an exact byte match.
+            $run = $expected !== null && $contents === $this->encodeRun($expected)
+                ? $expected
+                : json_decode($contents ?? '', true, flags: JSON_THROW_ON_ERROR);
+            unset($contents);
             if (! is_array($run)) {
                 throw new UnexpectedValueException("Parser run [{$runId}] does not contain a JSON object.");
             }
 
             $before = $run;
             $run = $callback($run);
+            if ($run === null) {
+                return null;
+            }
             if ($run === $before) {
                 // A previous file commit may have succeeded before metadata synchronization failed.
                 $this->syncMetadata($userId, $runId, $run, $relativePath);
@@ -115,7 +125,15 @@ abstract class JsonRunStore
             }
             $run['updatedAt'] = now()->toIso8601String();
 
-            $this->files->replace($path, $this->encodeRun($run));
+            $encoded = $this->encodeRun($run);
+            if (strlen($encoded) > $this->config->maxCheckpointBytes() && is_array($run['result'] ?? null)
+                && is_array($run['data'] ?? null) && ParserRun::isDownloadableStatus($run['status'] ?? null)) {
+                // A stop or failure may arrive outside the normal collector budget check.
+                $run['result'] = null;
+                $run['resources']['deferredResult'] = true;
+                $encoded = $this->encodeRun($run);
+            }
+            $this->files->replace($path, $encoded);
             // Keep file and metadata writes ordered under the same exclusive lock.
             $this->syncMetadata($userId, $runId, $run, $relativePath);
 

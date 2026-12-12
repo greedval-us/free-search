@@ -2,7 +2,6 @@
 
 namespace App\Modules\Telegram\Parser;
 
-use App\Modules\Export\Excel\CollectionSummaryRows;
 use App\Modules\Export\Excel\SheetDefinition;
 use App\Modules\Telegram\Parser\Contracts\TelegramParserExportBuilderInterface;
 use App\Modules\Telegram\Support\TelegramConfig;
@@ -20,10 +19,14 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
      */
     public function buildSheets(array $payload): array
     {
+        $summary = new TelegramParserSummarySheet;
+        $messages = $this->buildMessagesSheet($payload, $summary);
+        $comments = $this->buildCommentsSheet($payload, $summary);
+
         return [
-            $this->buildSummarySheet($payload),
-            $this->buildMessagesSheet($payload),
-            $this->buildCommentsSheet($payload),
+            $summary->build($payload, $this->config->timezone()),
+            $messages,
+            $comments,
             $this->buildReactionsSheet($payload),
         ];
     }
@@ -31,46 +34,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function buildSummarySheet(array $payload): SheetDefinition
-    {
-        $range = is_array($payload['range'] ?? null) ? $payload['range'] : [];
-        $messages = is_array($payload['messages'] ?? null) ? $payload['messages'] : [];
-        $comments = is_array($payload['commentsIndex'] ?? null) ? $payload['commentsIndex'] : [];
-        $chatUsername = trim((string) ($payload['chatUsername'] ?? ''));
-
-        return new SheetDefinition(
-            title: (string) __('exports.telegram.sheets.summary'),
-            headings: $this->translations('exports.telegram.summary.headings'),
-            rows: [
-                ...CollectionSummaryRows::fromPayload($payload),
-                [(string) __('exports.telegram.summary.source'), 'Telegram'],
-                [(string) __('exports.telegram.summary.channel'), $chatUsername],
-                [(string) __('exports.telegram.summary.channel_url'), $this->buildChatUrl($chatUsername)],
-                [(string) __('exports.telegram.summary.period'), (string) ($payload['period'] ?? '')],
-                [(string) __('exports.telegram.summary.keyword'), (string) ($payload['keyword'] ?? '')],
-                [(string) __('exports.telegram.summary.date_from'), (string) ($range['dateFrom'] ?? '')],
-                [(string) __('exports.telegram.summary.date_to'), (string) ($range['dateTo'] ?? '')],
-                [(string) __('exports.telegram.summary.is_channel'), (bool) ($payload['isChannel'] ?? false) ? __('exports.common.yes') : __('exports.common.no')],
-                [(string) __('exports.telegram.summary.messages'), (int) ($payload['messagesCount'] ?? 0)],
-                [(string) __('exports.telegram.summary.comments'), (int) ($payload['commentsCount'] ?? 0)],
-                [(string) __('exports.telegram.summary.messages_with_media'), $this->countMessagesWithMedia($messages)],
-                [(string) __('exports.telegram.summary.messages_with_gifts'), $this->countMessagesWithGifts($messages)],
-                [(string) __('exports.telegram.summary.total_message_reactions'), $this->countTotalReactions($messages)],
-                [(string) __('exports.telegram.summary.total_comment_reactions'), $this->countTotalReactions($comments)],
-                [(string) __('exports.telegram.summary.generated_at'), Carbon::now($this->config->timezone())->toDateTimeString()],
-            ],
-            columnWidths: [
-                'A' => 24,
-                'B' => 42,
-            ],
-            hyperlinkColumns: ['B'],
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function buildMessagesSheet(array $payload): SheetDefinition
+    private function buildMessagesSheet(array $payload, TelegramParserSummarySheet $summary): SheetDefinition
     {
         $messages = is_array($payload['messages'] ?? null) ? $payload['messages'] : [];
         $rows = [];
@@ -80,6 +44,9 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 continue;
             }
 
+            [$reactionCount, $reactionLabels] = $this->reactionSummary($message['reactions'] ?? []);
+            $hasGift = ! empty($message['gifts']['hasGift']);
+            $summary->addMessage(! empty($message['media']['hasMedia']), $hasGift, $reactionCount);
             $rows[] = [
                 (int) ($message['id'] ?? 0),
                 $this->excelDate($message['date'] ?? null),
@@ -87,10 +54,10 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 (int) ($message['views'] ?? 0),
                 (int) ($message['forwards'] ?? 0),
                 (int) ($message['repliesCount'] ?? 0),
-                $this->sumReactionCounts($message['reactions'] ?? []),
-                $this->summarizeReactions($message['reactions'] ?? []),
+                $reactionCount,
+                $reactionLabels,
                 count($this->normalizeIntArray($message['reactionSenderIds'] ?? [])),
-                ! empty($message['gifts']['hasGift']) ? 'yes' : 'no',
+                $hasGift ? 'yes' : 'no',
                 $this->summarizeGiftTypes($message['gifts'] ?? []),
                 (string) (($message['media']['label'] ?? $message['media']['type'] ?? '') ?: ''),
                 (string) ($message['message'] ?? ''),
@@ -129,7 +96,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function buildCommentsSheet(array $payload): SheetDefinition
+    private function buildCommentsSheet(array $payload, TelegramParserSummarySheet $summary): SheetDefinition
     {
         $comments = is_array($payload['commentsIndex'] ?? null) ? $payload['commentsIndex'] : [];
         $rows = [];
@@ -139,13 +106,15 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 continue;
             }
 
+            [$reactionCount, $reactionLabels] = $this->reactionSummary($comment['reactions'] ?? []);
+            $summary->addComment($reactionCount);
             $rows[] = [
                 (int) ($comment['postId'] ?? 0),
                 (int) ($comment['id'] ?? 0),
                 $this->excelDate($comment['date'] ?? null),
                 (int) ($comment['authorId'] ?? 0),
-                $this->sumReactionCounts($comment['reactions'] ?? []),
-                $this->summarizeReactions($comment['reactions'] ?? []),
+                $reactionCount,
+                $reactionLabels,
                 (string) ($comment['message'] ?? ''),
             ];
         }
@@ -183,6 +152,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 continue;
             }
 
+            $senderIds = $this->normalizeIntArray($reaction['senderIds'] ?? []);
             $rows[] = [
                 (string) ($reaction['entityType'] ?? ''),
                 (int) ($reaction['messageId'] ?? 0),
@@ -190,8 +160,8 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
                 (string) ($reaction['reactionKey'] ?? ''),
                 (string) ($reaction['reaction'] ?? ''),
                 (int) ($reaction['count'] ?? 0),
-                count($this->normalizeIntArray($reaction['senderIds'] ?? [])),
-                implode(', ', $this->normalizeIntArray($reaction['senderIds'] ?? [])),
+                count($senderIds),
+                implode(', ', $senderIds),
             ];
         }
 
@@ -213,71 +183,6 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
         );
     }
 
-    /**
-     * @param  array<int, mixed>  $messages
-     */
-    private function countMessagesWithMedia(array $messages): int
-    {
-        $count = 0;
-
-        foreach ($messages as $message) {
-            if (! is_array($message)) {
-                continue;
-            }
-
-            if (! empty($message['media']['hasMedia'])) {
-                $count++;
-            }
-        }
-
-        return $count;
-    }
-
-    /**
-     * @param  array<int, mixed>  $messages
-     */
-    private function countMessagesWithGifts(array $messages): int
-    {
-        $count = 0;
-
-        foreach ($messages as $message) {
-            if (! is_array($message)) {
-                continue;
-            }
-
-            if (! empty($message['gifts']['hasGift'])) {
-                $count++;
-            }
-        }
-
-        return $count;
-    }
-
-    /**
-     * @param  array<int, mixed>  $items
-     */
-    private function countTotalReactions(array $items): int
-    {
-        $total = 0;
-
-        foreach ($items as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
-            $total += $this->sumReactionCounts($item['reactions'] ?? []);
-        }
-
-        return $total;
-    }
-
-    private function buildChatUrl(string $chatUsername): string
-    {
-        $chatUsername = ltrim(trim($chatUsername), '@');
-
-        return $chatUsername !== '' ? sprintf('https://t.me/%s', $chatUsername) : '';
-    }
-
     private function excelDate(mixed $value): mixed
     {
         if (! is_numeric($value)) {
@@ -289,31 +194,14 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
         );
     }
 
-    private function sumReactionCounts(mixed $value): int
+    /** @return array{int, string} */
+    private function reactionSummary(mixed $value): array
     {
         if (! is_array($value)) {
-            return 0;
+            return [0, ''];
         }
 
         $total = 0;
-
-        foreach ($value as $reaction) {
-            if (! is_array($reaction)) {
-                continue;
-            }
-
-            $total += (int) ($reaction['count'] ?? 0);
-        }
-
-        return $total;
-    }
-
-    private function summarizeReactions(mixed $value): string
-    {
-        if (! is_array($value)) {
-            return '';
-        }
-
         $parts = [];
 
         foreach ($value as $reaction) {
@@ -323,6 +211,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
 
             $label = trim((string) ($reaction['emoji'] ?? $reaction['reaction'] ?? ''));
             $count = (int) ($reaction['count'] ?? 0);
+            $total += $count;
 
             if ($label === '' && $count <= 0) {
                 continue;
@@ -335,7 +224,7 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
             );
         }
 
-        return implode('; ', $parts);
+        return [$total, implode('; ', $parts)];
     }
 
     private function summarizeGiftTypes(mixed $value): string
@@ -367,11 +256,11 @@ class TelegramParserExportBuilder implements TelegramParserExportBuilderInterfac
             $intValue = (int) $item;
 
             if ($intValue > 0) {
-                $items[] = $intValue;
+                $items[$intValue] = $intValue;
             }
         }
 
-        return array_values(array_unique($items));
+        return array_values($items);
     }
 
     /**

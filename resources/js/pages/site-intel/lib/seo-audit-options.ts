@@ -1,20 +1,27 @@
-export const SEO_AUDIT_PLATFORMS = [
-    { value: 'auto', label: 'siteIntel.seoAudit.platformAuto' },
-    { value: 'generic', label: 'siteIntel.seoAudit.profile.generic' },
-    {
-        value: 'media-platform',
-        label: 'siteIntel.seoAudit.profile.media-platform',
-    },
-    { value: 'content-site', label: 'siteIntel.seoAudit.profile.content-site' },
-    { value: 'storefront', label: 'siteIntel.seoAudit.profile.storefront' },
-] as const;
+import { usePage } from '@inertiajs/vue3';
+import type siteIntel from '@/locales/en/siteIntel.json';
 
-export type SitePlatformType = (typeof SEO_AUDIT_PLATFORMS)[number]['value'];
+export type SitePlatformType = 'auto' | keyof typeof siteIntel.seoAudit.profile;
 
-export const DEFAULT_SEO_AUDIT_OPTIONS: Readonly<{
-    crawlLimit: number;
-    platformType: SitePlatformType;
-}> = { crawlLimit: 8, platformType: 'auto' };
+type SeoAuditOptions = {
+    defaults: { crawlLimit: number; platformType: SitePlatformType };
+    crawlLimit: { min: number; max: number };
+    presets: number[];
+    platforms: SitePlatformType[];
+};
 
-export const SEO_AUDIT_CRAWL_PRESETS = [5, 8, 12, 20] as const;
-export const SCHEDULED_CRAWL_LIMIT = { min: 3, max: 20 } as const;
+export const useSeoAuditOptions = () => {
+    const { seoAuditOptions } = usePage<{ seoAuditOptions: SeoAuditOptions }>()
+        .props;
+
+    return {
+        ...seoAuditOptions,
+        platforms: seoAuditOptions.platforms.map((value) => ({
+            value,
+            label:
+                value === 'auto'
+                    ? 'siteIntel.seoAudit.platformAuto'
+                    : `siteIntel.seoAudit.profile.${value}`,
+        })),
+    };
+};

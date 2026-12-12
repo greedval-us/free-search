@@ -4,16 +4,14 @@ import IntelSearchFormComplex from '@/components/ui/IntelSearchFormComplex.vue';
 import IntelSearchPanel from '@/components/ui/IntelSearchPanel.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useSeoAudit } from '../composables/useSeoAudit';
-import {
-    SEO_AUDIT_CRAWL_PRESETS,
-    SEO_AUDIT_PLATFORMS,
-} from '../lib/seo-audit-options';
 import SeoAuditHint from './components/SeoAuditHint.vue';
 import SeoAuditResults from './components/SeoAuditResults.vue';
 
 const { t } = useI18n();
 const {
     form,
+    presets,
+    platforms,
     loading,
     error,
     result,
@@ -62,7 +60,7 @@ const {
                     class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                     <option
-                        v-for="limit in SEO_AUDIT_CRAWL_PRESETS"
+                        v-for="limit in presets"
                         :key="limit"
                         :value="limit"
                     >
@@ -96,7 +94,7 @@ const {
                     class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                     <option
-                        v-for="platform in SEO_AUDIT_PLATFORMS"
+                        v-for="platform in platforms"
                         :key="platform.value"
                         :value="platform.value"
                     >

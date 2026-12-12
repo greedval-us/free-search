@@ -3,8 +3,9 @@
 namespace App\Modules\Telegram\Analytics\Reports;
 
 use App\Support\Reports\ReportQueueSafety;
+use App\Support\Reports\Scheduling\AnalyticsReportQueueConfig;
 
-final class AnalyticsReportConfig
+final class AnalyticsReportConfig implements AnalyticsReportQueueConfig
 {
     public function __construct(private readonly ReportQueueSafety $queues) {}
 

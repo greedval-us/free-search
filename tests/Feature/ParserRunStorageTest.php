@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Console\Commands\CleanupParserRunFiles;
 use App\Models\ParserRun;
 use App\Models\User;
+use App\Modules\ParserSupport\ParserRunExecutionCoordinator;
 use App\Modules\Telegram\Parser\TelegramParserRunStore;
 use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -238,7 +239,10 @@ class ParserRunStorageTest extends TestCase
         Log::spy();
 
         $this->assertNull($store->get($user->id, $run['runId']));
-        Log::shouldHaveReceived('warning')->once();
+        $this->assertNull(app(ParserRunExecutionCoordinator::class)->advance(
+            $store, $user->id, $run['runId'], fn () => $this->fail('A corrupted checkpoint must not reach the collector.'),
+        ));
+        Log::shouldHaveReceived('warning')->twice();
 
         try {
             $store->mutate($user->id, $run['runId'], static fn (array $state): array => $state);

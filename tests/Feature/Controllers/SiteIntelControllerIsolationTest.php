@@ -3,7 +3,9 @@
 namespace Tests\Feature\Controllers;
 
 use App\Models\User;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\Feature\Controllers\Concerns\CreatesPaidUser;
 use Tests\Feature\Controllers\Concerns\MocksSiteIntelServices;
 use Tests\TestCase;
@@ -79,6 +81,20 @@ class SiteIntelControllerIsolationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.domain', 'example.com')
             ->assertJsonPath('data.score', 88);
+    }
+
+    public function test_manual_and_scheduled_audit_forms_receive_the_server_options(): void
+    {
+        $this->withoutVite();
+        $this->actingAs(User::factory()->create())->get(route('site-intel'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('seoAuditOptions.crawlLimit.min', SeoAuditOptions::MIN_CRAWL_LIMIT)
+                ->where('seoAuditOptions.crawlLimit.max', SeoAuditOptions::MAX_CRAWL_LIMIT)
+                ->where('seoAuditOptions.defaults.crawlLimit', SeoAuditOptions::DEFAULT_CRAWL_LIMIT)
+                ->where('seoAuditOptions.defaults.platformType', SeoAuditOptions::AUTO)
+                ->where('seoAuditOptions.presets', [5, 8, 12, 20])
+                ->where('seoAuditOptions.platforms', SeoAuditOptions::PLATFORM_TYPES));
     }
 
     public function test_seo_audit_controller_passes_normalized_input_to_service(): void

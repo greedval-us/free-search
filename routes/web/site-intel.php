@@ -3,10 +3,11 @@
 use App\Http\Controllers\SiteIntel\SiteIntelController;
 use App\Http\Controllers\SiteIntel\SiteIntelReportsController;
 use App\Http\Middleware\EnsureSiteIntelReportsAccess;
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use App\Support\Http\RouteThrottle;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('site-intel', 'SiteIntel')
+Route::inertia('site-intel', 'SiteIntel', ['seoAuditOptions' => SeoAuditOptions::forPage()])
     ->middleware(['feature.access', EnsureSiteIntelReportsAccess::class])
     ->name('site-intel');
 

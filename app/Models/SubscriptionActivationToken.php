@@ -8,6 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SubscriptionActivationToken extends Model
 {
+    private const VALID_FOR_DAYS = 30;
+
+    public const DEFAULT_DURATION_DAYS = 30;
+
     protected $fillable = [
         'token',
         'plan',
@@ -22,6 +26,7 @@ class SubscriptionActivationToken extends Model
     {
         return [
             'expires_at' => 'datetime',
+            'duration_days' => 'integer',
             'used_at' => 'datetime',
         ];
     }
@@ -32,16 +37,14 @@ class SubscriptionActivationToken extends Model
             $token->token = $token->token !== null && $token->token !== ''
                 ? self::normalizeToken($token->token)
                 : self::generateUniqueToken();
-            $token->duration_days = 30;
-            $token->expires_at ??= CarbonImmutable::now(config('app.timezone'))->addMonth();
+            $token->duration_days ??= self::DEFAULT_DURATION_DAYS;
+            $token->expires_at ??= CarbonImmutable::now(config('app.timezone'))->addDays(self::VALID_FOR_DAYS);
         });
 
         static::updating(function (self $token): void {
             if ($token->isDirty('token')) {
                 $token->token = self::normalizeToken((string) $token->token);
             }
-
-            $token->duration_days = 30;
         });
     }
 

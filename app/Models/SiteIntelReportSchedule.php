@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Modules\SiteIntel\Application\Support\SeoAuditOptions;
 use App\Support\Reports\Scheduling\ReportInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,7 @@ class SiteIntelReportSchedule extends Model
 
     public const TYPES = ['analytics', 'seo-audit'];
 
-    public const PLATFORM_TYPES = ['auto', 'generic', 'media-platform', 'content-site', 'storefront'];
+    public const PLATFORM_TYPES = SeoAuditOptions::PLATFORM_TYPES;
 
     protected $guarded = ['id'];
 

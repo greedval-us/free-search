@@ -5,18 +5,8 @@ namespace Tests\Feature;
 use App\Exceptions\Public\ExternalServiceRequestException;
 use App\Exceptions\Public\ExternalServiceUnavailableException;
 use App\Exceptions\Public\PublicResourceNotFoundException;
-use App\Modules\ParserSupport\ParserRunSourceRequestBudget;
 use App\Modules\YouTube\Analytics\Reports\ScheduledYouTubeAnalytics;
-use App\Modules\YouTube\Analytics\YouTubeAnalyticsReportBuilder;
-use App\Modules\YouTube\Presenters\YouTubeChannelPresenter;
-use App\Modules\YouTube\Presenters\YouTubeVideoPresenter;
 use App\Modules\YouTube\Support\YouTubeApiConfig;
-use App\Modules\YouTube\Support\YouTubeChannelInputNormalizer;
-use App\Modules\YouTube\Support\YouTubeChannelResolver;
-use App\Modules\YouTube\Support\YouTubeDurationFormatter;
-use App\Modules\YouTube\Support\YouTubeUrlBuilder;
-use App\Modules\YouTube\YouTubeDataApiClient;
-use App\Support\Observability\ExternalServiceLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -44,6 +34,9 @@ class YouTubeScheduledAnalyticsTest extends TestCase
         $this->assertSame(51, $report['totals']['videos']);
         $this->assertSame(1326, $report['totals']['views']);
         $this->assertSame(51, $report['distribution']['timeline'][0]['videos']);
+        $this->assertSame(range(51, 2), array_column($report['topVideos'], 'views'));
+        $this->assertSame(array_slice($report['topVideos'], 0, 5), $report['leaders']['byViews']);
+        $this->assertSame('Video 51', array_column($report['insights'], 'value', 'key')['top_video']);
         $this->assertSame('channel', $report['mode']);
         $this->assertNull($report['video']);
         $this->assertSame(self::CHANNEL_ID, $report['channelId']);
@@ -384,20 +377,12 @@ class YouTubeScheduledAnalyticsTest extends TestCase
 
     private function service(): ScheduledYouTubeAnalytics
     {
-        $client = new YouTubeDataApiClient(
+        $this->app->instance(
+            YouTubeApiConfig::class,
             YouTubeApiConfig::fromArray(['key' => 'test-key', 'retry_attempts' => 0]),
-            app(ExternalServiceLogger::class),
-            app(ParserRunSourceRequestBudget::class),
         );
 
-        return new ScheduledYouTubeAnalytics(
-            $client,
-            $client,
-            new YouTubeChannelResolver($client, new YouTubeChannelInputNormalizer),
-            new YouTubeVideoPresenter(new YouTubeDurationFormatter, new YouTubeUrlBuilder),
-            new YouTubeChannelPresenter(new YouTubeUrlBuilder),
-            new YouTubeAnalyticsReportBuilder,
-        );
+        return app(ScheduledYouTubeAnalytics::class);
     }
 
     private function fakeApi(array $pages, array $videos = [], ?array $channelPayload = null): void

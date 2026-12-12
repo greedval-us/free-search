@@ -25,6 +25,7 @@ const page = usePage<BlueskyPageProps>();
 
 const {
     limitMax,
+    pagesMax,
     form,
     loading,
     error,
@@ -304,7 +305,7 @@ const hashtagProfileStats = computed(() =>
                         v-model.number="form.pages"
                         type="number"
                         min="1"
-                        max="5"
+                        :max="pagesMax"
                         class="intel-input"
                         @change="clampPages"
                     />
