@@ -35,19 +35,23 @@ final readonly class TelegramBotAnalyticsService
             : min($this->dashboard->defaultPeriod, $retention);
         $end = now();
         $start = $end->copy()->startOfDay()->subDays($period - 1);
-        $links = BotLink::query()->selectRaw(
+        $links = BotLink::query()->toBase()->selectRaw(
             'COUNT(*) AS total, SUM(notifications_enabled) AS notifications, SUM(exports_enabled) AS exports, SUM(broadcasts_enabled) AS broadcasts',
         )->first();
         $deliveries = BotDelivery::query()->whereBetween('created_at', [$start, $end]);
         $statuses = (clone $deliveries)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
         $kinds = (clone $deliveries)->selectRaw('kind, COUNT(*) AS total')->groupBy('kind')->pluck('total', 'kind');
-        $daily = (clone $deliveries)
+        $daily = (clone $deliveries)->toBase()
             ->selectRaw('DATE(created_at) AS day, COUNT(*) AS total, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS sent', [BotDelivery::SENT])
             ->groupByRaw('DATE(created_at)')->orderBy('day')->get()->keyBy('day');
         $activity = [];
         for ($date = $start->copy(); $date->lte($end); $date = $date->addDay()) {
             $row = $daily->get($date->toDateString());
-            $activity[] = ['date' => $date->toDateString(), 'total' => (int) ($row?->total ?? 0), 'sent' => (int) ($row?->sent ?? 0)];
+            $activity[] = [
+                'date' => $date->toDateString(),
+                'total' => (int) ($row->total ?? 0),
+                'sent' => (int) ($row->sent ?? 0),
+            ];
         }
         $total = (int) $statuses->sum();
         $sent = (int) $statuses->get(BotDelivery::SENT, 0);

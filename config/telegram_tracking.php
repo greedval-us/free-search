@@ -1,11 +1,13 @@
 <?php
 
+use App\Modules\Telegram\Tracking\TrackingConfig;
+
 return [
     'limits' => ['free' => 1, 'plus' => 3, 'pro' => 5],
     'max_sources' => 3,
     'max_open_tasks' => 5,
     'keyword_min_length' => 3,
-    'keyword_max_length' => 120,
+    'keyword_max_length' => TrackingConfig::QUERY_COLUMN_LENGTH,
     'duration_months' => 1,
     'renewal_window_days' => 7,
     'retention_days' => 7,

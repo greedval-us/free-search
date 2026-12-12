@@ -11,7 +11,7 @@ use App\MoonShine\Support\Formatting\TelegramBotFormatter;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use MoonShine\Support\Attributes\Icon;
 
-/** @extends ReadOnlyModelResource<BotDelivery, TelegramBotDeliveryIndexPage, null, null> */
+/** @extends ReadOnlyModelResource<BotDelivery, TelegramBotDeliveryIndexPage> */
 #[Icon('paper-airplane')]
 final class TelegramBotDeliveryResource extends ReadOnlyModelResource
 {

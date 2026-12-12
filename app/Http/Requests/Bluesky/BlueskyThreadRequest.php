@@ -6,6 +6,10 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class BlueskyThreadRequest extends FormRequest
 {
+    private const MAX_DEPTH = 20;
+
+    private const DEFAULT_DEPTH = 6;
+
     public function authorize(): bool
     {
         return true;
@@ -15,23 +19,23 @@ final class BlueskyThreadRequest extends FormRequest
     {
         return [
             'uri' => ['required', 'string', 'max:255'],
-            'depth' => ['nullable', 'integer', 'min:0', 'max:20'],
-            'parentHeight' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'depth' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_DEPTH],
+            'parentHeight' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_DEPTH],
         ];
     }
 
-    public function uri(): string
+    public function postUri(): string
     {
         return trim((string) $this->validated('uri'));
     }
 
     public function depth(): int
     {
-        return max(0, min(20, (int) ($this->validated('depth') ?? 6)));
+        return (int) ($this->validated('depth') ?? self::DEFAULT_DEPTH);
     }
 
     public function parentHeight(): int
     {
-        return max(0, min(20, (int) ($this->validated('parentHeight') ?? 6)));
+        return (int) ($this->validated('parentHeight') ?? self::DEFAULT_DEPTH);
     }
 }

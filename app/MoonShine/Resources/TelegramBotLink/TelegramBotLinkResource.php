@@ -10,7 +10,7 @@ use App\MoonShine\Resources\TelegramBotLink\Pages\TelegramBotLinkIndexPage;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use MoonShine\Support\Attributes\Icon;
 
-/** @extends ReadOnlyModelResource<BotLink, TelegramBotLinkIndexPage, null, null> */
+/** @extends ReadOnlyModelResource<BotLink, TelegramBotLinkIndexPage> */
 #[Icon('link')]
 final class TelegramBotLinkResource extends ReadOnlyModelResource
 {

@@ -29,7 +29,7 @@ final class BlueskyActorResolver
             ->map(fn (array $item): array => $this->actorPresenter->present($item));
 
         if ($profiles->isNotEmpty()) {
-            return $profiles->first() ?? [];
+            return $profiles->first();
         }
 
         if (! $allowSearchFallback) {

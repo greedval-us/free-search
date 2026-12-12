@@ -26,7 +26,7 @@ composer run test
 
 | Сценарий | Имя базы | Префикс переменных | Команда |
 | --- | --- | --- | --- |
-| Конкурентные списания и возвраты квоты, лимит расписаний YouTube, параллельное сохранение запросов на Dashboard | `free_search_quota_concurrency_test` | `QUOTA_CONCURRENCY_DB_` | `php artisan test --filter=FeatureUsageConcurrencyTest` |
+| Конкурентные списания и возвраты квоты, лимит расписаний YouTube, параллельное сохранение запросов и закрепление модулей на Dashboard | `free_search_quota_concurrency_test` | `QUOTA_CONCURRENCY_DB_` | `php artisan test --filter=FeatureUsageConcurrencyTest` |
 | Обновление схемы, старых заданий очереди и контрольной точки парсера | `free_search_refactor_upgrade_test` | `MIGRATION_UPGRADE_DB_` | `php vendor/bin/phpunit --filter=MigrationUpgradeTest` |
 
 Для каждого запуска второго сценария подготовьте пустую базу обновления. Тест загружает [синтетические данные предыдущей версии](../tests/Fixtures/refactor-upgrade-baseline.README.md), применяет миграции и проверяет, что старые задания корректно продолжаются.
@@ -47,7 +47,7 @@ npm run i18n:check
 
 CI отдельно запускает Vitest и полную проверку PHP-стиля через `composer run lint:check`. Pint использует Laravel preset из `pint.json` и проверяет весь проект, а не только изменённые файлы.
 
-`composer run analyse` запускает PHPStan с Larastan на уровне 5. В `phpstan.neon` перечислены сервисы дашборда, общий планировщик, шесть генераторов отчётов и задания генерации для четырёх социальных модулей. Остальные директории пока не входят в эту проверку.
+`composer run analyse` запускает PHPStan с Larastan на уровне 5 для всего каталога `app`. В `phpstan.neon` включён разбор `casts()` для определения типов атрибутов Eloquent. Новые модули попадают в проверку автоматически.
 
 ## GitHub Actions
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\NewsMediaIntel;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NewsMediaIntel\NewsMediaReportScheduleRequest;
+use App\Http\Responses\ScheduledReportHistory;
 use App\Integrations\TelegramBot\ReportDeliveryStatus;
 use App\Models\NewsMediaReportSchedule;
 use App\Models\NewsMediaScheduledReport;
@@ -17,7 +18,10 @@ use Illuminate\View\View;
 
 final class NewsMediaReportsController extends Controller
 {
-    public function __construct(private readonly ReportScheduleService $schedules, private readonly ReportDeliveryStatus $deliveryStatus) {}
+    public function __construct(
+        private readonly ReportScheduleService $schedules,
+        private readonly ReportDeliveryStatus $deliveryStatus,
+    ) {}
 
     public function index(Request $request, ReportConfig $config): JsonResponse
     {
@@ -25,17 +29,15 @@ final class NewsMediaReportsController extends Controller
         $schedules = NewsMediaReportSchedule::query()->forUser($userId)->latest('id')->get();
         $reports = NewsMediaScheduledReport::query()->forUser($userId)->with('schedule')
             ->select(['id', 'schedule_id', 'user_id', 'query', 'scheduled_for', 'status', 'error_code', 'completed_at'])
-            ->latest('id')->paginate(max(1, (int) config('news_media_reports.list_page_size', 20)));
+            ->latest('id')->paginate($config->integer('list_page_size'));
 
         return $this->jsonData([
             'schedules' => $schedules->map($this->schedulePayload(...)),
-            'reports' => ['data' => collect($reports->items())->map($this->reportPayload(...)),
-                'currentPage' => $reports->currentPage(), 'lastPage' => $reports->lastPage(),
-                'total' => $reports->total(), 'perPage' => $reports->perPage()],
+            'reports' => ScheduledReportHistory::newsMedia($reports),
             ...$this->deliveryStatus->forUser($userId),
             'timezone' => (string) config('news_media_reports.timezone', 'Europe/Moscow'),
             'maxQueries' => $config->maxQueries(),
-            'maxSchedules' => max(1, (int) config('news_media_reports.max_schedules', 5)),
+            'maxSchedules' => $config->integer('max_schedules'),
         ]);
     }
 
@@ -94,31 +96,31 @@ final class NewsMediaReportsController extends Controller
 
         return $this->localizedHtmlReportResponse(
             locale: in_array($locale, ['ru', 'en'], true) ? $locale : app()->getLocale(),
-            view: 'reports.news-media-intel.analytics', report: $saved->data,
-            download: $download, filenamePrefix: 'news-media-report-'.$saved->id, filenameTarget: $saved->query,
+            view: 'reports.news-media-intel.analytics',
+            report: $saved->data,
+            download: $download,
+            filenamePrefix: 'news-media-report-'.$saved->id,
+            filenameTarget: $saved->query,
         );
     }
 
     private function schedulePayload(NewsMediaReportSchedule $schedule): array
     {
-        return ['id' => $schedule->id, 'name' => $schedule->name, 'queries' => $schedule->queries,
-            'brand' => $schedule->brand, 'competitors' => $schedule->competitors, 'domain' => $schedule->domain,
-            'searchOptions' => $schedule->search_options, 'interval' => $schedule->interval,
-            'sendTime' => $schedule->send_time, 'timezone' => $schedule->timezone,
-            'sendToBot' => $schedule->send_to_bot, 'enabled' => $schedule->enabled,
-            'nextRunAt' => $schedule->next_run_at?->toIso8601String(), 'createdAt' => $schedule->created_at?->toIso8601String()];
-    }
-
-    private function reportPayload(NewsMediaScheduledReport $report): array
-    {
-        $reason = in_array($report->error_code, [
-            'account_unavailable', 'disabled', 'generation_failed', 'attempts_exhausted', 'invalid_options', 'invalid_queries',
-        ], true) ? $report->error_code : 'generation_failed';
-
-        return ['id' => $report->id, 'scheduleId' => $report->schedule_id, 'scheduleName' => $report->schedule?->name,
-            'query' => $report->query, 'scheduledFor' => $report->scheduled_for?->toIso8601String(),
-            'status' => $report->status, 'errorCode' => $report->error_code,
-            'errorMessage' => $report->error_code === null ? null : __('news_media_reports.errors.'.$reason),
-            'completedAt' => $report->completed_at?->toIso8601String()];
+        return [
+            'id' => $schedule->id,
+            'name' => $schedule->name,
+            'queries' => $schedule->queries,
+            'brand' => $schedule->brand,
+            'competitors' => $schedule->competitors,
+            'domain' => $schedule->domain,
+            'searchOptions' => $schedule->search_options,
+            'interval' => $schedule->interval,
+            'sendTime' => $schedule->send_time,
+            'timezone' => $schedule->timezone,
+            'sendToBot' => $schedule->send_to_bot,
+            'enabled' => $schedule->enabled,
+            'nextRunAt' => $schedule->next_run_at->toIso8601String(),
+            'createdAt' => $schedule->created_at?->toIso8601String(),
+        ];
     }
 }

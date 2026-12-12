@@ -32,7 +32,7 @@ final class SeoAuditQualityAnalyzer
 
         foreach ($matches as $match) {
             $total++;
-            $text = trim(mb_strtolower(strip_tags((string) ($match[1] ?? ''))));
+            $text = trim(mb_strtolower(strip_tags($match[1])));
 
             if ($text === '') {
                 $empty++;
@@ -92,20 +92,20 @@ final class SeoAuditQualityAnalyzer
     private function analyzeAccessibility(string $html): array
     {
         preg_match_all('/<img\b[^>]*>/i', $html, $images);
-        $imagesTotal = count($images[0] ?? []);
+        $imagesTotal = count($images[0]);
         $imagesWithoutAlt = 0;
 
-        foreach (($images[0] ?? []) as $imgTag) {
+        foreach ($images[0] as $imgTag) {
             if (preg_match('/\balt\s*=\s*(["\']).*?\1/i', (string) $imgTag) !== 1) {
                 $imagesWithoutAlt++;
             }
         }
 
         preg_match_all('/<input\b[^>]*>/i', $html, $inputs);
-        $inputsTotal = count($inputs[0] ?? []);
+        $inputsTotal = count($inputs[0]);
 
         preg_match_all('/<label\b[^>]*for\s*=\s*(["\']).*?\1[^>]*>/i', $html, $labels);
-        $labelsTotal = count($labels[0] ?? []);
+        $labelsTotal = count($labels[0]);
 
         $headingOrderBroken = preg_match('/<h1\b[^>]*>.*?<h3\b/is', $html) === 1 && preg_match('/<h2\b/i', $html) !== 1;
 
@@ -152,7 +152,7 @@ final class SeoAuditQualityAnalyzer
         $internal = 0;
         $external = 0;
         foreach ($links as $link) {
-            $href = trim((string) ($link[2] ?? ''));
+            $href = trim($link[2]);
             if ($href === '' || str_starts_with($href, '#')) {
                 continue;
             }

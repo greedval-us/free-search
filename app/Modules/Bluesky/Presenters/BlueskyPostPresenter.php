@@ -248,7 +248,7 @@ final class BlueskyPostPresenter
         $segments = explode('/', trim($uri));
         $rkey = end($segments);
 
-        return $rkey !== false && $rkey !== ''
+        return $rkey !== ''
             ? sprintf('https://bsky.app/profile/%s/post/%s', $handle, $rkey)
             : '';
     }

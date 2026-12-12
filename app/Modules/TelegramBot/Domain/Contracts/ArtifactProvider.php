@@ -9,7 +9,7 @@ interface ArtifactProvider
 {
     public function key(): string;
 
-    /** @return Paginator<int, array{id: int, label: string, formats: list<string>}> */
+    /** @return Paginator<int, covariant array{id: int, label: string, formats: list<string>}> */
     public function listing(int $userId, int $page): Paginator;
 
     public function document(int $userId, int $id, string $format, string $locale): BotDocument;

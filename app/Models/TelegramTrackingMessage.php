@@ -16,6 +16,7 @@ class TelegramTrackingMessage extends Model
         return ['sent_at' => 'immutable_datetime', 'received_at' => 'immutable_datetime'];
     }
 
+    /** @return BelongsTo<TelegramTrackingSource, $this> */
     public function source(): BelongsTo
     {
         return $this->belongsTo(TelegramTrackingSource::class, 'source_id');

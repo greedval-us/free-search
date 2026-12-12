@@ -38,7 +38,7 @@ final class UserSubscriptionFormPage extends FormPage
                 BelongsTo::make(
                     __('admin_panel.fields.user'),
                     'user',
-                    formatted: static fn (?User $model): string => $model?->email ?? '-',
+                    formatted: static fn (?User $model): string => $model->email ?? '-',
                     resource: AppUserResource::class,
                 )->valuesQuery(static fn (Builder $q): Builder => $q->select(['id', 'email'])),
                 Select::make(__('admin_panel.fields.plan'), 'plan')->options(UserSubscriptionIndexPage::planOptions()),

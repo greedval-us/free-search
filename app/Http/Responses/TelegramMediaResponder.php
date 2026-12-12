@@ -28,10 +28,7 @@ final class TelegramMediaResponder implements TelegramMediaResponderInterface
 
     public function respond(array $mediaPayload): BinaryFileResponse
     {
-        $downloadToFile = $mediaPayload['downloadToFile'] ?? null;
-        abort_unless($downloadToFile instanceof Closure, 404);
-
-        $download = is_array($mediaPayload['download'] ?? null) ? $mediaPayload['download'] : [];
+        [$downloadToFile, $download] = $this->downloadDetails($mediaPayload);
         $name = $this->normalizeDownloadName($download['name'] ?? null);
         $extension = $this->normalizeExtension($download['ext'] ?? null);
 
@@ -58,6 +55,18 @@ final class TelegramMediaResponder implements TelegramMediaResponderInterface
             $inline ? ResponseHeaderBag::DISPOSITION_INLINE : ResponseHeaderBag::DISPOSITION_ATTACHMENT,
             $name,
         )->deleteFileAfterSend(true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{Closure, array<string, mixed>}
+     */
+    private function downloadDetails(array $payload): array
+    {
+        $downloadToFile = $payload['downloadToFile'] ?? null;
+        abort_unless($downloadToFile instanceof Closure, 404);
+
+        return [$downloadToFile, is_array($payload['download'] ?? null) ? $payload['download'] : []];
     }
 
     private function createTemporaryFile(string $extension): string

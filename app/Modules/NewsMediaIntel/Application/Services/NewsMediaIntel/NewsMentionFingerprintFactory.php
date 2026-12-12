@@ -61,7 +61,7 @@ final class NewsMentionFingerprintFactory
 
         parse_str($query, $params);
 
-        if (! is_array($params) || $params === []) {
+        if ($params === []) {
             return '';
         }
 

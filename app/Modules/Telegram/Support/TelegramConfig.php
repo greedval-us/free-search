@@ -1,54 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Modules\Telegram\Support;
 
-use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
-
-final class TelegramConfig
+final readonly class TelegramConfig
 {
-    private const ANALYTICS_PERIOD_PRESETS = [1, 3, 7];
+    public const DEFAULT_PARSER_RANGE_DAYS = 31;
 
-    private readonly array $analyticsFraudPostRules;
-
-    private readonly array $analyticsFraudTriggerRules;
-
-    /**
-     * @param  array<string, mixed>  $analyticsFraudPostRules
-     * @param  array<string, mixed>  $analyticsFraudTriggerRules
-     * @param  array<string, array{views: float, forwards: float, replies: float, reactions: float, gifts: float}>  $analyticsScoreProfiles
-     */
     public function __construct(
-        private readonly string $timezone,
-        private readonly int $analyticsSummaryCacheTtlSeconds,
-        private readonly int $analyticsFetchMaxPages,
-        private readonly int $analyticsFetchPageLimit,
-        private readonly int $analyticsGroupByHourThresholdHours,
-        private readonly int $analyticsPeriodMinDays,
-        private readonly int $analyticsPeriodMaxDays,
-        private readonly int $analyticsCustomRangeMaxDays,
-        private readonly int $analyticsTopPostsLimit,
-        private readonly int $analyticsTopDistributionLimit,
-        private readonly int $analyticsAudienceTopAuthorsShareLimit,
-        private readonly int $analyticsAudienceMostActiveHoursLimit,
-        private readonly int $analyticsAudienceHourMin,
-        private readonly int $analyticsAudienceHourMax,
-        array $analyticsFraudPostRules,
-        array $analyticsFraudTriggerRules,
-        private readonly int $analyticsFraudSuspiciousPostExcerptLength,
-        private readonly int $analyticsFraudSuspiciousPostsLimit,
-        private readonly int $analyticsFraudRiskMaxScore,
-        private readonly int $analyticsFraudRiskMediumThreshold,
-        private readonly int $analyticsFraudRiskHighThreshold,
-        private readonly array $analyticsScoreProfiles,
-        private readonly int $searchMessagesLimitDefault,
-        private readonly int $searchMessagesLimitMax,
-        private readonly int $searchCommentsLimitDefault,
-        private readonly int $searchCommentsLimitMax,
-        private readonly int $parserCustomRangeMaxDays,
-    ) {
-        $this->analyticsFraudPostRules = TelegramFraudConfig::normalizeRules($analyticsFraudPostRules, TelegramFraudConfig::DEFAULTS['post_rules']);
-        $this->analyticsFraudTriggerRules = TelegramFraudConfig::normalizeRules($analyticsFraudTriggerRules, TelegramFraudConfig::DEFAULTS['triggers']);
-    }
+        private string $timezone,
+        private TelegramAnalyticsConfig $analytics,
+        private TelegramFraudConfig $fraud,
+        private TelegramScoreProfiles $scoring,
+        private TelegramSearchConfig $search,
+        private int $parserCustomRangeMaxDays,
+    ) {}
 
     public function timezone(): string
     {
@@ -57,83 +24,73 @@ final class TelegramConfig
 
     public function analyticsSummaryCacheTtlSeconds(): int
     {
-        return $this->analyticsSummaryCacheTtlSeconds;
+        return $this->analytics->summaryCacheTtlSeconds;
     }
 
     public function analyticsFetchMaxPages(): int
     {
-        return $this->analyticsFetchMaxPages;
+        return $this->analytics->fetchMaxPages;
     }
 
     public function analyticsFetchPageLimit(): int
     {
-        return $this->analyticsFetchPageLimit;
+        return $this->analytics->fetchPageLimit;
     }
 
     public function analyticsGroupByHourThresholdHours(): int
     {
-        return $this->analyticsGroupByHourThresholdHours;
+        return $this->analytics->groupByHourThresholdHours;
     }
 
     public function analyticsPeriodMaxDays(): int
     {
-        return $this->analyticsPeriodMaxDays;
+        return $this->analytics->periodMaxDays;
     }
 
     public function analyticsPeriodMinDays(): int
     {
-        return $this->analyticsPeriodMinDays;
+        return $this->analytics->periodMinDays;
     }
 
     /** @return list<int> */
     public function analyticsPeriodDays(): array
     {
-        $days = [$this->analyticsPeriodMinDays];
-        foreach (self::ANALYTICS_PERIOD_PRESETS as $preset) {
-            if ($preset > $this->analyticsPeriodMinDays && $preset < $this->analyticsPeriodMaxDays) {
-                $days[] = $preset;
-            }
-        }
-        if ($this->analyticsPeriodMaxDays > $this->analyticsPeriodMinDays) {
-            $days[] = $this->analyticsPeriodMaxDays;
-        }
-
-        return $days;
+        return $this->analytics->periodDays();
     }
 
     public function analyticsCustomRangeMaxDays(): int
     {
-        return $this->analyticsCustomRangeMaxDays;
+        return $this->analytics->customRangeMaxDays;
     }
 
     public function analyticsTopPostsLimit(): int
     {
-        return $this->analyticsTopPostsLimit;
+        return $this->analytics->topPostsLimit;
     }
 
     public function analyticsTopDistributionLimit(): int
     {
-        return $this->analyticsTopDistributionLimit;
+        return $this->analytics->topDistributionLimit;
     }
 
     public function analyticsAudienceTopAuthorsShareLimit(): int
     {
-        return $this->analyticsAudienceTopAuthorsShareLimit;
+        return $this->analytics->audienceTopAuthorsShareLimit;
     }
 
     public function analyticsAudienceMostActiveHoursLimit(): int
     {
-        return $this->analyticsAudienceMostActiveHoursLimit;
+        return $this->analytics->audienceMostActiveHoursLimit;
     }
 
     public function analyticsAudienceHourMin(): int
     {
-        return $this->analyticsAudienceHourMin;
+        return $this->analytics->audienceHourMin;
     }
 
     public function analyticsAudienceHourMax(): int
     {
-        return $this->analyticsAudienceHourMax;
+        return $this->analytics->audienceHourMax;
     }
 
     /**
@@ -141,7 +98,7 @@ final class TelegramConfig
      */
     public function analyticsFraudPostRules(): array
     {
-        return $this->analyticsFraudPostRules;
+        return $this->fraud->postRules;
     }
 
     /**
@@ -149,32 +106,32 @@ final class TelegramConfig
      */
     public function analyticsFraudTriggerRules(): array
     {
-        return $this->analyticsFraudTriggerRules;
+        return $this->fraud->triggerRules;
     }
 
     public function analyticsFraudSuspiciousPostExcerptLength(): int
     {
-        return $this->analyticsFraudSuspiciousPostExcerptLength;
+        return $this->fraud->suspiciousPostExcerptLength;
     }
 
     public function analyticsFraudSuspiciousPostsLimit(): int
     {
-        return $this->analyticsFraudSuspiciousPostsLimit;
+        return $this->fraud->suspiciousPostsLimit;
     }
 
     public function analyticsFraudRiskMaxScore(): int
     {
-        return $this->analyticsFraudRiskMaxScore;
+        return $this->fraud->riskMaxScore;
     }
 
     public function analyticsFraudRiskMediumThreshold(): int
     {
-        return $this->analyticsFraudRiskMediumThreshold;
+        return $this->fraud->riskMediumThreshold;
     }
 
     public function analyticsFraudRiskHighThreshold(): int
     {
-        return $this->analyticsFraudRiskHighThreshold;
+        return $this->fraud->riskHighThreshold;
     }
 
     /**
@@ -182,27 +139,33 @@ final class TelegramConfig
      */
     public function analyticsScoreProfiles(): array
     {
-        return $this->analyticsScoreProfiles;
+        return $this->scoring->profiles;
+    }
+
+    /** @return list<string> */
+    public function analyticsScorePriorities(): array
+    {
+        return array_keys($this->scoring->profiles);
     }
 
     public function searchMessagesLimitDefault(): int
     {
-        return min($this->searchMessagesLimitDefault, $this->searchMessagesLimitMax());
+        return $this->search->messagesLimitDefault;
     }
 
     public function searchMessagesLimitMax(): int
     {
-        return min($this->searchMessagesLimitMax, TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE);
+        return $this->search->messagesLimitMax;
     }
 
     public function searchCommentsLimitDefault(): int
     {
-        return min($this->searchCommentsLimitDefault, $this->searchCommentsLimitMax());
+        return $this->search->commentsLimitDefault;
     }
 
     public function searchCommentsLimitMax(): int
     {
-        return min($this->searchCommentsLimitMax, TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE);
+        return $this->search->commentsLimitMax;
     }
 
     public function parserCustomRangeMaxDays(): int

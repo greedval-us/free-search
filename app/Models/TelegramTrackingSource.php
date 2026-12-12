@@ -40,6 +40,7 @@ class TelegramTrackingSource extends Model
             'checked_at' => 'immutable_datetime', 'next_check_at' => 'immutable_datetime', 'lease_until' => 'immutable_datetime'];
     }
 
+    /** @return BelongsTo<TelegramTracking, $this> */
     public function tracking(): BelongsTo
     {
         return $this->belongsTo(TelegramTracking::class, 'tracking_id');

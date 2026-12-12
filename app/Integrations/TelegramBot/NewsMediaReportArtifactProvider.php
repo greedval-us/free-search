@@ -3,8 +3,9 @@
 namespace App\Integrations\TelegramBot;
 
 use App\Models\NewsMediaScheduledReport;
-use Illuminate\Database\Eloquent\Model;
+use App\Models\ScheduledReport;
 
+/** @extends SavedReportArtifactProvider<NewsMediaScheduledReport> */
 final readonly class NewsMediaReportArtifactProvider extends SavedReportArtifactProvider
 {
     public function key(): string
@@ -22,7 +23,7 @@ final readonly class NewsMediaReportArtifactProvider extends SavedReportArtifact
         return 'news-media-report';
     }
 
-    protected function view(Model $report): string
+    protected function view(ScheduledReport $report): string
     {
         return 'reports.news-media-intel.analytics';
     }
@@ -32,7 +33,7 @@ final readonly class NewsMediaReportArtifactProvider extends SavedReportArtifact
         return ['id', 'schedule_id', 'query', 'completed_at'];
     }
 
-    protected function label(Model $report): string
+    protected function label(ScheduledReport $report): string
     {
         return $report->query.' / '.$report->completed_at?->setTimezone($this->timezone($report))->format($this->reportsConfig->generatedAtFormat());
     }

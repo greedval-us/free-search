@@ -141,7 +141,7 @@ class ClassicCipherTransposition
     }
 
     /**
-     * @return array<string, string>
+     * @return array<int|string, string>
      */
     private function morseMap(): array
     {

@@ -88,7 +88,7 @@ class LogUserActivity
             $data['action_key'] = $actionKey;
             $data['query_preview'] = $queryPreview;
             $data['metadata'] = [
-                'route_parameters' => $this->payloadSanitizer->sanitize($request->route()?->parameters() ?? []),
+                'route_parameters' => $this->payloadSanitizer->sanitize($request->route()->parameters()),
             ];
         }
 

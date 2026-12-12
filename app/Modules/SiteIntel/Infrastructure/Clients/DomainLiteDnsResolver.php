@@ -20,61 +20,13 @@ final class DomainLiteDnsResolver implements DomainLiteDnsResolverInterface
         $dnskeyRecords = $this->queryDns($domain, defined('DNS_DNSKEY') ? DNS_DNSKEY : null);
         $dmarcRecords = $this->queryDns('_dmarc.'.$domain, defined('DNS_TXT') ? DNS_TXT : null);
 
-        $a = [];
-        foreach ($aRecords as $record) {
-            if (isset($record['ip'])) {
-                $a[] = (string) $record['ip'];
-            }
-        }
-
-        $aaaa = [];
-        foreach ($aaaaRecords as $record) {
-            if (isset($record['ipv6'])) {
-                $aaaa[] = (string) $record['ipv6'];
-            }
-        }
-
-        $ns = [];
-        foreach ($nsRecords as $record) {
-            if (isset($record['target'])) {
-                $ns[] = rtrim((string) $record['target'], '.');
-            }
-        }
-
-        $mx = [];
-        foreach ($mxRecords as $record) {
-            if (isset($record['target'])) {
-                $mx[] = [
-                    'host' => rtrim((string) $record['target'], '.'),
-                    'priority' => (int) ($record['pri'] ?? 0),
-                ];
-            }
-        }
-        usort($mx, static fn (array $left, array $right): int => $left['priority'] <=> $right['priority']);
-
-        $txt = [];
-        foreach ($txtRecords as $record) {
-            $text = trim((string) ($record['txt'] ?? ''));
-            if ($text !== '') {
-                $txt[] = $text;
-            }
-        }
-
-        $caa = [];
-        foreach ($caaRecords as $record) {
-            $value = trim((string) ($record['value'] ?? ''));
-            if ($value !== '') {
-                $caa[] = $value;
-            }
-        }
-
-        $dmarc = [];
-        foreach ($dmarcRecords as $record) {
-            $text = trim((string) ($record['txt'] ?? ''));
-            if ($text !== '') {
-                $dmarc[] = $text;
-            }
-        }
+        $a = $this->column($aRecords, 'ip');
+        $aaaa = $this->column($aaaaRecords, 'ipv6');
+        $ns = array_map(static fn (string $name): string => rtrim($name, '.'), $this->column($nsRecords, 'target'));
+        $mx = $this->mailExchangers($mxRecords);
+        $txt = $this->textValues($txtRecords);
+        $caa = $this->textValues($caaRecords, 'value');
+        $dmarc = $this->textValues($dmarcRecords);
 
         $spfRecord = null;
         $hasSpf = false;
@@ -109,6 +61,44 @@ final class DomainLiteDnsResolver implements DomainLiteDnsResolverInterface
                 'dmarcPolicy' => $dmarcPolicy,
             ],
         ];
+    }
+
+    /** @return list<string> */
+    private function column(array $records, string $field): array
+    {
+        $values = [];
+        foreach ($records as $record) {
+            if (isset($record[$field])) {
+                $values[] = (string) $record[$field];
+            }
+        }
+
+        return $values;
+    }
+
+    /** @return list<string> */
+    private function textValues(array $records, string $field = 'txt'): array
+    {
+        $texts = array_map('trim', $this->column($records, $field));
+
+        return array_values(array_filter($texts, static fn (string $text): bool => $text !== ''));
+    }
+
+    /** @return list<array{host: string, priority: int}> */
+    private function mailExchangers(array $mxRecords): array
+    {
+        $mx = [];
+        foreach ($mxRecords as $record) {
+            if (isset($record['target'])) {
+                $mx[] = [
+                    'host' => rtrim((string) $record['target'], '.'),
+                    'priority' => (int) ($record['pri'] ?? 0),
+                ];
+            }
+        }
+        usort($mx, static fn (array $left, array $right): int => $left['priority'] <=> $right['priority']);
+
+        return $mx;
     }
 
     /**

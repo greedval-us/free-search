@@ -1,27 +1,40 @@
 <?php
 
+use App\Modules\Telegram\Support\TelegramAnalyticsConfig;
+use App\Modules\Telegram\Support\TelegramConfig;
 use App\Modules\Telegram\Support\TelegramFraudConfig;
+use App\Modules\Telegram\Support\TelegramScoreProfiles;
+use App\Modules\Telegram\Support\TelegramSearchConfig;
 
+$analyticsDefaults = TelegramAnalyticsConfig::DEFAULTS;
 $fraudDefaults = TelegramFraudConfig::DEFAULTS;
+$searchDefaults = TelegramSearchConfig::DEFAULTS;
+$scoreProfiles = TelegramScoreProfiles::DEFAULTS;
+foreach ($scoreProfiles as $profile => $weights) {
+    foreach ($weights as $metric => $default) {
+        $key = 'OSINT_TELEGRAM_ANALYTICS_SCORE_'.strtoupper($profile.'_'.$metric);
+        $scoreProfiles[$profile][$metric] = (float) env($key, $default);
+    }
+}
 
 return [
     'analytics' => [
-        'period_min_days' => (int) env('OSINT_TELEGRAM_ANALYTICS_PERIOD_MIN_DAYS', 1),
-        'period_max_days' => (int) env('OSINT_TELEGRAM_ANALYTICS_PERIOD_MAX_DAYS', 7),
-        'custom_range_max_days' => (int) env('OSINT_TELEGRAM_ANALYTICS_CUSTOM_RANGE_MAX_DAYS', 7),
-        'summary_cache_ttl_seconds' => (int) env('OSINT_TELEGRAM_ANALYTICS_SUMMARY_CACHE_TTL', 60),
-        'group_by_hour_threshold_hours' => (int) env('OSINT_TELEGRAM_ANALYTICS_GROUP_BY_HOUR_THRESHOLD_HOURS', 36),
-        'top_posts_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_TOP_POSTS_LIMIT', 5),
-        'top_distribution_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_TOP_DISTRIBUTION_LIMIT', 5),
+        'period_min_days' => (int) env('OSINT_TELEGRAM_ANALYTICS_PERIOD_MIN_DAYS', $analyticsDefaults['period_min_days']),
+        'period_max_days' => (int) env('OSINT_TELEGRAM_ANALYTICS_PERIOD_MAX_DAYS', $analyticsDefaults['period_max_days']),
+        'custom_range_max_days' => (int) env('OSINT_TELEGRAM_ANALYTICS_CUSTOM_RANGE_MAX_DAYS', $analyticsDefaults['custom_range_max_days']),
+        'summary_cache_ttl_seconds' => (int) env('OSINT_TELEGRAM_ANALYTICS_SUMMARY_CACHE_TTL', $analyticsDefaults['summary_cache_ttl_seconds']),
+        'group_by_hour_threshold_hours' => (int) env('OSINT_TELEGRAM_ANALYTICS_GROUP_BY_HOUR_THRESHOLD_HOURS', $analyticsDefaults['group_by_hour_threshold_hours']),
+        'top_posts_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_TOP_POSTS_LIMIT', $analyticsDefaults['top_posts_limit']),
+        'top_distribution_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_TOP_DISTRIBUTION_LIMIT', $analyticsDefaults['top_distribution_limit']),
         'fetch' => [
-            'max_pages' => (int) env('OSINT_TELEGRAM_ANALYTICS_FETCH_MAX_PAGES', 20),
-            'page_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_FETCH_PAGE_LIMIT', 100),
+            'max_pages' => (int) env('OSINT_TELEGRAM_ANALYTICS_FETCH_MAX_PAGES', $analyticsDefaults['fetch']['max_pages']),
+            'page_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_FETCH_PAGE_LIMIT', $analyticsDefaults['fetch']['page_limit']),
         ],
         'audience' => [
-            'top_authors_share_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_TOP_AUTHORS_SHARE_LIMIT', 5),
-            'most_active_hours_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_MOST_ACTIVE_HOURS_LIMIT', 3),
-            'hour_min' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_HOUR_MIN', 0),
-            'hour_max' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_HOUR_MAX', 23),
+            'top_authors_share_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_TOP_AUTHORS_SHARE_LIMIT', $analyticsDefaults['audience']['top_authors_share_limit']),
+            'most_active_hours_limit' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_MOST_ACTIVE_HOURS_LIMIT', $analyticsDefaults['audience']['most_active_hours_limit']),
+            'hour_min' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_HOUR_MIN', $analyticsDefaults['audience']['hour_min']),
+            'hour_max' => (int) env('OSINT_TELEGRAM_ANALYTICS_AUDIENCE_HOUR_MAX', $analyticsDefaults['audience']['hour_max']),
         ],
         'fraud' => [
             'suspicious_post_excerpt_length' => (int) env('OSINT_TELEGRAM_ANALYTICS_FRAUD_SUSPICIOUS_POST_EXCERPT_LENGTH', $fraudDefaults['suspicious_post_excerpt_length']),
@@ -83,44 +96,15 @@ return [
                 ],
             ],
         ],
-        'score_profiles' => [
-            'balanced' => [
-                'views' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_BALANCED_VIEWS', 1.0),
-                'forwards' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_BALANCED_FORWARDS', 5.0),
-                'replies' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_BALANCED_REPLIES', 8.0),
-                'reactions' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_BALANCED_REACTIONS', 2.0),
-                'gifts' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_BALANCED_GIFTS', 10.0),
-            ],
-            'reach' => [
-                'views' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_REACH_VIEWS', 3.0),
-                'forwards' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_REACH_FORWARDS', 4.0),
-                'replies' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_REACH_REPLIES', 2.0),
-                'reactions' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_REACH_REACTIONS', 1.0),
-                'gifts' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_REACH_GIFTS', 2.0),
-            ],
-            'discussion' => [
-                'views' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_DISCUSSION_VIEWS', 1.0),
-                'forwards' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_DISCUSSION_FORWARDS', 3.0),
-                'replies' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_DISCUSSION_REPLIES', 12.0),
-                'reactions' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_DISCUSSION_REACTIONS', 2.0),
-                'gifts' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_DISCUSSION_GIFTS', 3.0),
-            ],
-            'virality' => [
-                'views' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_VIRALITY_VIEWS', 1.0),
-                'forwards' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_VIRALITY_FORWARDS', 10.0),
-                'replies' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_VIRALITY_REPLIES', 6.0),
-                'reactions' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_VIRALITY_REACTIONS', 3.0),
-                'gifts' => (float) env('OSINT_TELEGRAM_ANALYTICS_SCORE_VIRALITY_GIFTS', 5.0),
-            ],
-        ],
+        'score_profiles' => $scoreProfiles,
     ],
     'search' => [
-        'messages_limit_default' => (int) env('OSINT_TELEGRAM_MESSAGES_LIMIT_DEFAULT', 20),
-        'messages_limit_max' => (int) env('OSINT_TELEGRAM_MESSAGES_LIMIT_MAX', 100),
-        'comments_limit_default' => (int) env('OSINT_TELEGRAM_COMMENTS_LIMIT_DEFAULT', 20),
-        'comments_limit_max' => (int) env('OSINT_TELEGRAM_COMMENTS_LIMIT_MAX', 50),
+        'messages_limit_default' => (int) env('OSINT_TELEGRAM_MESSAGES_LIMIT_DEFAULT', $searchDefaults['messages_limit_default']),
+        'messages_limit_max' => (int) env('OSINT_TELEGRAM_MESSAGES_LIMIT_MAX', $searchDefaults['messages_limit_max']),
+        'comments_limit_default' => (int) env('OSINT_TELEGRAM_COMMENTS_LIMIT_DEFAULT', $searchDefaults['comments_limit_default']),
+        'comments_limit_max' => (int) env('OSINT_TELEGRAM_COMMENTS_LIMIT_MAX', $searchDefaults['comments_limit_max']),
     ],
     'parser' => [
-        'custom_range_max_days' => (int) env('OSINT_TELEGRAM_PARSER_CUSTOM_RANGE_MAX_DAYS', 31),
+        'custom_range_max_days' => (int) env('OSINT_TELEGRAM_PARSER_CUSTOM_RANGE_MAX_DAYS', TelegramConfig::DEFAULT_PARSER_RANGE_DAYS),
     ],
 ];

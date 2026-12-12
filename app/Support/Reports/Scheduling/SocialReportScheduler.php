@@ -26,6 +26,7 @@ abstract readonly class SocialReportScheduler
         $reports = $model::reportModel();
         $model::query()->where('enabled', true)->where('next_run_at', '<=', now())
             ->select('id')->limit($this->config->integer('dispatch_batch'))->orderBy('next_run_at')->orderBy('id')->get()
+            ->lazy()->takeUntilTimeout(ReportMaintenance::phaseDeadline())
             ->each(function (SocialAnalyticsSchedule $candidate) use ($model): void {
                 DB::transaction(function () use ($candidate, $model): void {
                     $schedule = $model::query()->lockForUpdate()->find($candidate->id);
@@ -45,6 +46,7 @@ abstract readonly class SocialReportScheduler
         $dispatched = $this->dispatch();
         $reports::query()->where('status', $reports::COMPLETED)
             ->whereNull('completion_notified_at')->select('id')->orderBy('id')->limit($this->config->integer('dispatch_batch'))->get()
+            ->lazy()->takeUntilTimeout(ReportMaintenance::phaseDeadline())
             ->each(fn ($report) => $this->generator->announce($report->id));
 
         return $dispatched;

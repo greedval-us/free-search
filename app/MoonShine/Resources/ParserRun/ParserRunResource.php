@@ -12,7 +12,7 @@ use MoonShine\MenuManager\Attributes\Order;
 use MoonShine\Support\Attributes\Icon;
 
 /**
- * @extends ReadOnlyModelResource<ParserRun, ParserRunIndexPage, null, null>
+ * @extends ReadOnlyModelResource<ParserRun, ParserRunIndexPage>
  */
 #[Icon('arrow-path-rounded-square')]
 #[Order(20)]

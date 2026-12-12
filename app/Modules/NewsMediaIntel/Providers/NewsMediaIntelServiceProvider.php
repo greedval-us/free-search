@@ -11,14 +11,14 @@ use App\Modules\NewsMediaIntel\Application\Support\NewsMediaIntelConfig;
 use App\Modules\NewsMediaIntel\Infrastructure\Feeds\SearxngNewsFeedFetcher;
 use App\Modules\NewsMediaIntel\Infrastructure\Feeds\SearxngSearchClient;
 use App\Support\Providers\BindingsServiceProvider;
-use Illuminate\Support\Facades\Schedule;
+use App\Support\Reports\Scheduling\ReportMaintenance;
 
 final class NewsMediaIntelServiceProvider extends BindingsServiceProvider
 {
     public function boot(): void
     {
         $this->commands([MaintainNewsMediaReports::class]);
-        Schedule::command('news-media:reports-maintain')->everyMinute()->withoutOverlapping();
+        ReportMaintenance::schedule('news-media:reports-maintain');
     }
 
     public function register(): void

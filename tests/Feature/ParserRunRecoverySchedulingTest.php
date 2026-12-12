@@ -59,7 +59,14 @@ class ParserRunRecoverySchedulingTest extends TestCase
         $writer->start();
 
         try {
-            $this->assertTrue($writer->waitUntil(static fn (string $type, string $output): bool => str_contains($output, 'READY')));
+            $output = '';
+            foreach ($writer->getIterator(Process::ITER_SKIP_ERR) as $chunk) {
+                $output .= $chunk;
+                if (str_contains($output, 'READY')) {
+                    break;
+                }
+            }
+            $this->assertStringContainsString('READY', $output, $writer->getErrorOutput());
             $started = hrtime(true);
             $this->assertSame(0, Artisan::call('app:recover-parser-runs'));
             $this->assertStringContainsString('writer_busy', Artisan::output());

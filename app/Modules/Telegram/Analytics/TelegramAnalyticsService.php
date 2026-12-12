@@ -6,6 +6,7 @@ use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 use App\Modules\Telegram\DTO\Response\Info\ChannelInfoDTO;
 use App\Modules\Telegram\Presenters\TelegramMessagePresenter;
 use App\Modules\Telegram\Support\TelegramConfig;
+use App\Modules\Telegram\Support\TelegramScoreProfiles;
 use Carbon\Carbon;
 
 class TelegramAnalyticsService
@@ -105,7 +106,7 @@ class TelegramAnalyticsService
         $priority = strtolower(trim((string) $priority));
 
         if (! array_key_exists($priority, $profiles)) {
-            $priority = 'balanced';
+            $priority = TelegramScoreProfiles::DEFAULT_PRIORITY;
         }
 
         return [
@@ -133,14 +134,14 @@ class TelegramAnalyticsService
             'username' => $chat->username,
             'type' => $this->resolveGroupType($chat->broadcast, $chat->megagroup, $chat->forum, $chat->gigagroup),
             'description' => $full?->about ?: $chat->about,
-            'participantsCount' => $full?->participants_count ?? $chat->participants_count,
+            'participantsCount' => $full->participants_count ?? $chat->participants_count,
             'onlineCount' => $full?->online_count,
             'verified' => (bool) $chat->verified,
             'restricted' => (bool) $chat->restricted,
             'scam' => (bool) $chat->scam,
             'createdAt' => $chat->date > 0 ? $chat->date : null,
             'linkedChatId' => $full?->linked_chat_id,
-            'canViewStats' => (bool) ($full?->can_view_stats ?? false),
+            'canViewStats' => (bool) ($full->can_view_stats ?? false),
         ];
     }
 

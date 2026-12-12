@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /**
  * @property int $id
  * @property int $user_id
+ * @property string $name
+ * @property bool $send_to_bot
+ * @property CarbonImmutable|null $created_at
  * @property string $interval
  * @property string $send_time
  * @property string $timezone
@@ -43,6 +46,7 @@ abstract class SocialAnalyticsSchedule extends Model
             'next_run_at' => 'immutable_datetime'];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

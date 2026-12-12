@@ -30,7 +30,7 @@ abstract class JsonRunStore
     public function __construct(
         private readonly ParserRunMetadataSynchronizer $metadataSynchronizer,
         private readonly ParserRunFileStorage $files,
-        private readonly ParserRunConfig $config,
+        private readonly ParserRunCheckpoint $checkpoint,
     ) {}
 
     /**
@@ -68,8 +68,8 @@ abstract class JsonRunStore
         }
 
         try {
-            $decoded = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException $exception) {
+            return $this->checkpoint->restore($raw, $runId);
+        } catch (JsonException|UnexpectedValueException $exception) {
             Log::warning('Unable to decode parser run JSON.', [
                 'module' => $this->moduleKey(),
                 'user_id' => $userId,
@@ -79,8 +79,6 @@ abstract class JsonRunStore
 
             return null;
         }
-
-        return is_array($decoded) ? $decoded : null;
     }
 
     /** @return array<string, mixed>|null */
@@ -91,7 +89,7 @@ abstract class JsonRunStore
         }
 
         try {
-            $summary = $metadata->history_summary;
+            $summary = $metadata->historySummary();
         } catch (DecryptException) {
             // The checkpoint remains readable after rotating away an old application key.
             $summary = null;
@@ -137,16 +135,7 @@ abstract class JsonRunStore
                 return null;
             }
 
-            $contents = $this->disk()->get($relativePath);
-            // The reservation was saved with encodeRun(). Reuse its arrays only on an exact byte match.
-            $run = $expected !== null && $contents === $this->encodeRun($expected)
-                ? $expected
-                : json_decode($contents ?? '', true, flags: JSON_THROW_ON_ERROR);
-            unset($contents);
-            if (! is_array($run)) {
-                throw new UnexpectedValueException("Parser run [{$runId}] does not contain a JSON object.");
-            }
-
+            $run = $this->checkpoint->restore($this->disk()->get($relativePath) ?? '', $runId, $expected);
             $before = $run;
             $run = $callback($run);
             if ($run === null) {
@@ -160,7 +149,7 @@ abstract class JsonRunStore
             }
             $run['updatedAt'] = now()->toIso8601String();
 
-            [$run, $encoded] = $this->encodeCheckpoint($run);
+            [$run, $encoded] = $this->checkpoint->prepare($run);
             $this->files->replace($path, $encoded);
             // Keep file and metadata writes ordered under the same exclusive lock.
             $this->syncMetadata($userId, $runId, $run, $relativePath);
@@ -191,7 +180,7 @@ abstract class JsonRunStore
         $path = $this->runPath($userId, $runId);
         $absolutePath = $this->disk()->path($path);
         $this->files->withExclusiveLock($absolutePath, function () use ($userId, $runId, $path, $absolutePath, $run): void {
-            $this->files->replace($absolutePath, $this->encodeRun($run));
+            $this->files->replace($absolutePath, ParserRunCheckpoint::encode($run));
             $this->syncMetadata($userId, $runId, $run, $path);
         });
     }
@@ -278,33 +267,5 @@ abstract class JsonRunStore
     private function disk(): FilesystemAdapter
     {
         return Storage::disk(static::DISK);
-    }
-
-    /**
-     * @param  array<string, mixed>  $run
-     * @return array{array<string, mixed>, string}
-     */
-    private function encodeCheckpoint(array $run): array
-    {
-        $encoded = $this->encodeRun($run);
-        if (strlen($encoded) <= $this->config->maxCheckpointBytes()
-            || ! is_array($run['result'] ?? null) || ! is_array($run['data'] ?? null)
-            || ! ParserRun::isDownloadableStatus($run['status'] ?? null)) {
-            return [$run, $encoded];
-        }
-
-        // A stop or failure may arrive outside the normal collector budget check.
-        $run['result'] = null;
-        $run['resources']['deferredResult'] = true;
-
-        return [$run, $this->encodeRun($run)];
-    }
-
-    /**
-     * @param  array<string, mixed>  $run
-     */
-    private function encodeRun(array $run): string
-    {
-        return json_encode($run, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 }

@@ -36,6 +36,7 @@ class TelegramControllerIsolationTest extends TestCase
         config()->set('osint.telegram.analytics.custom_range_max_days', 2);
         config()->set('osint.telegram.analytics.period_min_days', 3);
         config()->set('osint.telegram.analytics.period_max_days', 5);
+        config()->set('osint.telegram.analytics.score_profiles.custom', ['gifts' => 2]);
         config()->set('osint.telegram.search', [
             'messages_limit_default' => 120, 'messages_limit_max' => 83,
             'comments_limit_default' => 20, 'comments_limit_max' => 7,
@@ -51,6 +52,8 @@ class TelegramControllerIsolationTest extends TestCase
                 ->where('analyticsLimits.minPeriodDays', 3)
                 ->where('analyticsLimits.maxPeriodDays', 5)
                 ->where('analyticsLimits.defaultPeriodDays', 5)
+                ->where('analyticsLimits.defaultScorePriority', 'balanced')
+                ->where('analyticsLimits.scorePriorities', ['balanced', 'reach', 'discussion', 'virality', 'custom'])
                 ->where('searchLimits.default', 83)
                 ->where('searchLimits.max', 83)
                 ->where('searchLimits.commentsMax', 7)

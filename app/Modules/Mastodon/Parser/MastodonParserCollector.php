@@ -54,7 +54,6 @@ final class MastodonParserCollector implements ParserRunCollectorInterface
     }
 
     /**
-     * @param  array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function advanceStatuses(MastodonParserStateDTO $state): array
@@ -127,7 +126,6 @@ final class MastodonParserCollector implements ParserRunCollectorInterface
     }
 
     /**
-     * @param  array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function advanceComments(MastodonParserStateDTO $state): array
@@ -171,7 +169,6 @@ final class MastodonParserCollector implements ParserRunCollectorInterface
     }
 
     /**
-     * @param  array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function finish(MastodonParserStateDTO $state): array

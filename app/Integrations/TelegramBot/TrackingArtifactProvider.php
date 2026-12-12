@@ -2,6 +2,7 @@
 
 namespace App\Integrations\TelegramBot;
 
+use App\Models\TelegramTracking;
 use App\Modules\Telegram\Tracking\TrackingReports;
 use App\Modules\TelegramBot\Domain\Contracts\ArtifactProvider;
 use App\Modules\TelegramBot\Domain\DTO\BotDocument;
@@ -28,8 +29,12 @@ final readonly class TrackingArtifactProvider implements ArtifactProvider
     public function listing(int $userId, int $page): Paginator
     {
         return $this->reports->available($userId)->whereHas('messages')->latest('id')
-            ->simplePaginate($this->config->integer('page_size'), ['*'], 'page', $page)
-            ->through(fn ($task) => ['id' => $task->id, 'label' => $task->name, 'formats' => TrackingReports::FORMATS]);
+            ->simplePaginate($this->config->integer('page_size'), ['id', 'name'], 'page', $page)
+            ->through(static fn (TelegramTracking $task): array => [
+                'id' => $task->id,
+                'label' => $task->name,
+                'formats' => TrackingReports::FORMATS,
+            ]);
     }
 
     public function document(int $userId, int $id, string $format, string $locale): BotDocument

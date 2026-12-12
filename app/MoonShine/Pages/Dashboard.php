@@ -53,7 +53,7 @@ class Dashboard extends Page
         $snapshot = $analytics->snapshot();
         $topModules = array_map(
             static function (array $row): array {
-                if (($row['module_label'] ?? '') === 'unknown') {
+                if ($row['module_label'] === 'unknown') {
                     $row['module_label'] = __('admin_dashboard.table.unknown_module');
                 }
 

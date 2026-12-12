@@ -68,7 +68,7 @@ final readonly class MarketingMentionSet
                 $mention = $items[$index]['mention'];
                 $type = $items[$index]['category'];
                 $types[] = $type;
-                $engines = [...$engines, ...($mention->engines ?? [])];
+                $engines = [...$engines, ...$mention->engines];
                 if ($type === 'general') {
                     $generalLinks[] = ['url' => $mention->link, 'title' => $mention->title,
                         'position' => isset($mention->position) && $mention->position > 0 ? $mention->position : null];

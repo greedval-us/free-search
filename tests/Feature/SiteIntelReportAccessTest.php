@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Access\SiteIntelReportAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -42,7 +43,7 @@ class SiteIntelReportAccessTest extends TestCase
             $this->expectException(FeatureAccessDeniedException::class);
         }
 
-        $this->access()->assertAny($user);
+        $this->assertSame($expected, $this->access()->assertAny($user));
     }
 
     public function test_report_access_remains_available_after_daily_quota_is_exhausted_without_charging_again(): void
@@ -86,6 +87,23 @@ class SiteIntelReportAccessTest extends TestCase
         $this->assertFalse($this->access()->allows($user, 'unsupported'));
         $this->expectException(FeatureAccessDeniedException::class);
         $this->access()->ensure($user, 'unsupported');
+    }
+
+    public function test_listing_reads_the_plan_once_and_checks_each_report_type_once(): void
+    {
+        $this->permissions(1, 1);
+        $this->actingAs(User::factory()->create());
+
+        DB::enableQueryLog();
+        try {
+            $this->getJson(route('site-intel.reports.index'))
+                ->assertOk()->assertJsonPath('data.availableReportTypes', ['analytics', 'seo-audit']);
+            $queries = collect(DB::getQueryLog())->pluck('query');
+            $this->assertCount(1, $queries->filter(fn (string $sql) => str_contains($sql, 'user_subscriptions')));
+            $this->assertCount(2, $queries->filter(fn (string $sql) => str_contains($sql, 'feature_usage_daily')));
+        } finally {
+            DB::disableQueryLog();
+        }
     }
 
     public function test_reports_middleware_allows_seo_only_user_without_consuming_quota(): void

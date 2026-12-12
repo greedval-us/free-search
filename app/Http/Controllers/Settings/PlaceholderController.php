@@ -14,14 +14,8 @@ final class PlaceholderController extends Controller
         $context = (string) $request->query('context', 'generic');
         $plan = (string) $request->query('plan', '');
         $back = (string) $request->query('back', '/settings/billing');
-        $checkoutEnabled = false;
 
-        if (! in_array($context, ['generic', 'checkout'], true)) {
-            $context = 'generic';
-        }
-
-        if ($context === 'checkout' && ! $checkoutEnabled) {
-            $context = 'generic';
+        if ($context === 'checkout') {
             $plan = '';
         }
 
@@ -35,11 +29,11 @@ final class PlaceholderController extends Controller
 
         return Inertia::render('settings/Placeholder', [
             'placeholder' => [
-                'context' => $context,
+                'context' => 'generic',
                 'plan' => $plan,
                 'back' => $back,
             ],
-            'checkoutEnabled' => $checkoutEnabled,
+            'checkoutEnabled' => false,
         ]);
     }
 }

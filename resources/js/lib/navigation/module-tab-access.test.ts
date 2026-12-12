@@ -7,6 +7,22 @@ const reports = {
 };
 
 describe('module tab access', () => {
+    it('keeps unlimited tabs open even when the plan has a zero limit', () => {
+        const unlimited = { limit: 0, unlimited: true };
+        expect(
+            blockedTabFeature(
+                { key: 'analytics', accessKey: 'telegram.analytics' },
+                { 'telegram.analytics': unlimited }
+            )
+        ).toBeNull();
+        expect(
+            blockedTabFeature(reports, {
+                'site-intel.analytics': { limit: 0 },
+                'site-intel.seo-audit': unlimited,
+            })
+        ).toBeNull();
+    });
+
     it.each([
         [1, 0],
         [0, 1],

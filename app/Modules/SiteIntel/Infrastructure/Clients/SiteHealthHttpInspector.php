@@ -71,10 +71,10 @@ final class SiteHealthHttpInspector implements SiteHealthHttpInspectorInterface
                 'error' => null,
             ];
 
-            $finalHeaders = is_array($headers) ? $headers : [];
+            $finalHeaders = $headers;
             $finalStatus = $status;
 
-            if (! $this->isRedirectStatus($status) || ! is_string($location) || $location === '') {
+            if (! $this->isRedirectStatus($status) || $location === '') {
                 break;
             }
 

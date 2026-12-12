@@ -2,7 +2,7 @@
 
 namespace App\Modules\Telegram\Support;
 
-final class TelegramFraudConfig
+final readonly class TelegramFraudConfig
 {
     public const DEFAULTS = [
         'suspicious_post_excerpt_length' => 160,
@@ -65,24 +65,31 @@ final class TelegramFraudConfig
         ],
     ];
 
-    /**
-     * Resolve partial numeric overrides once, preserving the integer/float shape.
-     *
-     * @param  array<string, mixed>  $overrides
-     * @param  array<string, mixed>  $defaults
-     * @return array<string, mixed>
-     */
-    public static function normalizeRules(array $overrides, array $defaults): array
-    {
-        foreach ($defaults as $key => $default) {
-            $value = $overrides[$key] ?? null;
-            if (is_array($default)) {
-                $defaults[$key] = self::normalizeRules(is_array($value) ? $value : [], $default);
-            } elseif (is_numeric($value)) {
-                $defaults[$key] = is_float($default) ? (float) $value : (int) $value;
-            }
-        }
+    /** @var array<string, mixed> */
+    public array $postRules;
 
-        return $defaults;
+    /** @var array<string, mixed> */
+    public array $triggerRules;
+
+    public int $suspiciousPostExcerptLength;
+
+    public int $suspiciousPostsLimit;
+
+    public int $riskMaxScore;
+
+    public int $riskMediumThreshold;
+
+    public int $riskHighThreshold;
+
+    /** @param array<string, mixed> $settings */
+    public function __construct(array $settings)
+    {
+        $this->postRules = $settings['post_rules'];
+        $this->triggerRules = $settings['triggers'];
+        $this->suspiciousPostExcerptLength = max(1, $settings['suspicious_post_excerpt_length']);
+        $this->suspiciousPostsLimit = max(1, $settings['suspicious_posts_limit']);
+        $this->riskMaxScore = max(1, $settings['risk_max_score']);
+        $this->riskMediumThreshold = max(0, $settings['risk_medium_threshold']);
+        $this->riskHighThreshold = max($this->riskMediumThreshold, $settings['risk_high_threshold']);
     }
 }

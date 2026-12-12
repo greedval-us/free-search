@@ -2,12 +2,11 @@
 
 namespace App\Modules\Bluesky\Parser;
 
-use App\Modules\Bluesky\DTO\Parser\BlueskyParserCollectedDataDTO;
 use App\Modules\Bluesky\DTO\Parser\BlueskyParserSnapshotDTO;
 
 final class BlueskyParserSnapshotBuilder
 {
-    public function build(string $actorQuery, BlueskyParserCollectedDataDTO $data): BlueskyParserSnapshotDTO
+    public function build(string $actorQuery, BlueskyParserAccumulator $data): BlueskyParserSnapshotDTO
     {
         return new BlueskyParserSnapshotDTO(
             actor: $actorQuery,

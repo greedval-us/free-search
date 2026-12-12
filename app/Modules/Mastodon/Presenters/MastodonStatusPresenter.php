@@ -95,7 +95,7 @@ final class MastodonStatusPresenter
 
         preg_match_all('/href="([^"]+)"/i', $html, $matches);
 
-        return collect($matches[1] ?? [])
+        return collect($matches[1])
             ->map(fn (mixed $value): string => trim((string) $value))
             ->filter(fn (string $value): bool => str_starts_with($value, 'http://') || str_starts_with($value, 'https://'))
             ->unique()

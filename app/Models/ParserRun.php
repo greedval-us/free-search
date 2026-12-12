@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Modules\ParserSupport\Enums\ParserRunStatus;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** @property array<string, mixed>|null $history_summary */
 class ParserRun extends Model
 {
     public const STATUS_UNKNOWN = 'unknown';
@@ -53,6 +55,7 @@ class ParserRun extends Model
         ];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -63,6 +66,16 @@ class ParserRun extends Model
         return $query
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', $at ?? now());
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     *
+     * @throws DecryptException When a history entry predates the current encryption keys.
+     */
+    public function historySummary(): ?array
+    {
+        return $this->history_summary;
     }
 
     public static function normalizeProgress(mixed $value): int
@@ -100,7 +113,7 @@ class ParserRun extends Model
 
     public static function normalizeStatus(mixed $value): string
     {
-        return ParserRunStatus::tryFrom((string) $value)?->value ?? self::STATUS_UNKNOWN;
+        return ParserRunStatus::tryFrom((string) $value)->value ?? self::STATUS_UNKNOWN;
     }
 
     public static function isTerminalStatus(mixed $value): bool

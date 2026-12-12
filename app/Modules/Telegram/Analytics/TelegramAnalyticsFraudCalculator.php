@@ -10,16 +10,16 @@ class TelegramAnalyticsFraudCalculator
 
     /**
      * @param array<int, array{
-     *     id: int,
-     *     date: int,
-     *     message: string,
-     *     telegramUrl: string|null,
-     *     views: int,
-     *     forwards: int,
-     *     replies: int,
-     *     reactions: int,
-     *     gifts: int,
-     *     interactions: int
+     *     id?: int,
+     *     date?: int,
+     *     message?: string,
+     *     telegramUrl?: string|null,
+     *     views?: int,
+     *     forwards?: int,
+     *     replies?: int,
+     *     reactions?: int,
+     *     gifts?: int,
+     *     interactions?: int
      * }> $posts
      * @param  array<int, array<string, mixed>>  $timeline
      * @param  array<string, mixed>  $totals

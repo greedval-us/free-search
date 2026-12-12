@@ -12,7 +12,7 @@ use MoonShine\MenuManager\Attributes\Order;
 use MoonShine\Support\Attributes\Icon;
 
 /**
- * @extends ReadOnlyModelResource<MoonshineUserRole, MoonShineUserRoleIndexPage, null, null>
+ * @extends ReadOnlyModelResource<MoonshineUserRole, MoonShineUserRoleIndexPage>
  */
 #[Icon('bookmark')]
 #[Group('moonshine::ui.resource.system', 'users', translatable: true)]

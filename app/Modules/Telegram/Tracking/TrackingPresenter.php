@@ -14,7 +14,7 @@ final readonly class TrackingPresenter
     {
         return [
             'max_sources' => $this->config->integer('max_sources'),
-            'keyword_min_length' => $this->config->integer('keyword_min_length'),
+            ...$this->config->keywordLimits(),
             'interval_hours' => $this->config->interval(),
             'max_interval_hours' => $this->config->integer('max_interval_hours'),
             'retention_days' => $this->config->integer('retention_days'),

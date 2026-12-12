@@ -96,7 +96,7 @@ final readonly class ParserRunResourceBudget
     /** @param array<string, mixed> $run */
     private function size(array $run): int
     {
-        return strlen(json_encode($run, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        return strlen(ParserRunCheckpoint::encode($run));
     }
 
     /** @param array<string, mixed> $run */

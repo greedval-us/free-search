@@ -26,7 +26,7 @@ class RequestLog extends Model
     /**
      * The attributes that are mass assignable.
      *
-     * @var array<string>
+     * @var list<string>
      */
     protected $fillable = [
         'user_id',
@@ -63,16 +63,14 @@ class RequestLog extends Model
         ];
     }
 
-    /**
-     * Get the user that made the request.
-     */
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
     /**
-     * @return Builder<RequestLog>
+     * @return Builder<static>
      */
     public function prunable(): Builder
     {

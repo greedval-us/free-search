@@ -19,14 +19,14 @@ use App\Modules\Mastodon\Support\MastodonModuleConfig;
 use App\Modules\ParserSupport\Contracts\ParserRunBackgroundProcessorInterface;
 use App\Modules\ParserSupport\JsonRunStore;
 use App\Support\Providers\BindingsServiceProvider;
-use Illuminate\Support\Facades\Schedule;
+use App\Support\Reports\Scheduling\ReportMaintenance;
 
 final class MastodonServiceProvider extends BindingsServiceProvider
 {
     public function boot(): void
     {
         $this->commands([MaintainAnalyticsReports::class]);
-        Schedule::command('mastodon:analytics-reports-maintain')->everyMinute()->withoutOverlapping();
+        ReportMaintenance::schedule('mastodon:analytics-reports-maintain');
     }
 
     public function register(): void

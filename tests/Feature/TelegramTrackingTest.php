@@ -461,11 +461,14 @@ class TelegramTrackingTest extends TestCase
 
     public function test_renewal_availability_matches_the_action_at_window_boundary(): void
     {
+        config(['telegram_tracking.renewal_window_days' => 4]);
         $task = $this->create();
         $window = app(TrackingConfig::class)->integer('renewal_window_days');
         $this->travelTo($task->expires_at->subDays($window)->subSecond());
         $this->actingAs($this->user)->getJson('/telegram/tracking')->assertJsonPath('items.0.can_renew', false);
-        $this->change($task, 'renew')->assertUnprocessable()->assertJsonPath('code', 'renew_too_early');
+        $this->change($task, 'renew')->assertUnprocessable()
+            ->assertJsonPath('code', 'renew_too_early')
+            ->assertJsonPath('message', __('telegram_tracking.errors.renew_too_early', ['days' => $window]));
 
         $this->travel(1)->seconds();
         $this->getJson('/telegram/tracking')->assertJsonPath('items.0.can_renew', true);

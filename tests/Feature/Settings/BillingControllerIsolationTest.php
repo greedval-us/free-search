@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserSubscription;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -32,6 +33,7 @@ class BillingControllerIsolationTest extends TestCase
             'used' => 2,
         ]);
 
+        DB::enableQueryLog();
         $this
             ->actingAs($user)
             ->get(route('billing.edit'))
@@ -39,6 +41,7 @@ class BillingControllerIsolationTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/Billing')
                 ->where('access.plan', 'plus')
+                ->where('auth.access.plan', 'plus')
                 ->where('access.features', static function (Collection|array $features): bool {
                     $data = $features instanceof Collection ? $features->toArray() : $features;
 
@@ -47,5 +50,9 @@ class BillingControllerIsolationTest extends TestCase
                 })
                 ->has('plans')
             );
+        DB::disableQueryLog();
+        $this->assertCount(1, collect(DB::getQueryLog())->filter(
+            fn (array $entry) => str_contains($entry['query'], 'feature_usage_daily')
+        ));
     }
 }

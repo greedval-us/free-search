@@ -20,14 +20,14 @@ use App\Modules\YouTube\Support\YouTubeApiConfig;
 use App\Modules\YouTube\Support\YouTubeModuleConfig;
 use App\Modules\YouTube\YouTubeDataApiClient;
 use App\Support\Providers\BindingsServiceProvider;
-use Illuminate\Support\Facades\Schedule;
+use App\Support\Reports\Scheduling\ReportMaintenance;
 
 final class YouTubeServiceProvider extends BindingsServiceProvider
 {
     public function boot(): void
     {
         $this->commands([MaintainAnalyticsReports::class]);
-        Schedule::command('youtube:analytics-reports-maintain')->everyMinute()->withoutOverlapping();
+        ReportMaintenance::schedule('youtube:analytics-reports-maintain');
     }
 
     public function register(): void

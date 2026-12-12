@@ -100,18 +100,8 @@ final class BlueskyParserCollector implements ParserRunCollectorInterface
         $expectedDid = $data->profileDid();
 
         foreach ($feed->items as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
             $authorDid = (string) ($item['author']['did'] ?? '');
             if ($expectedDid !== '' && $authorDid !== '' && $authorDid !== $expectedDid) {
-                continue;
-            }
-
-            $uri = (string) ($item['uri'] ?? $item['id'] ?? '');
-
-            if ($uri === '') {
                 continue;
             }
 
@@ -148,10 +138,6 @@ final class BlueskyParserCollector implements ParserRunCollectorInterface
         );
 
         foreach ($followers->items as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
             $data->recordFollower($item);
         }
 
@@ -185,10 +171,6 @@ final class BlueskyParserCollector implements ParserRunCollectorInterface
         );
 
         foreach ($follows->items as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
             $data->recordFollow($item);
         }
 

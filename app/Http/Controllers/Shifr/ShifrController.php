@@ -73,7 +73,7 @@ final class ShifrController extends Controller
     }
 
     /**
-     * @param  callable(): ShifrResultDataInterface|null  $resolver
+     * @param  callable(): (ShifrResultDataInterface|null)  $resolver
      */
     private function respondWithOptionalData(
         AbstractShifrRequest $request,

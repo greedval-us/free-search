@@ -45,10 +45,17 @@ final class TelegramTrackingRequest extends FormRequest
             return $rules;
         }
 
-        return [...$rules, 'name' => ['required', 'string', 'max:100'], 'mode' => ['required', Rule::in(['keyword', 'user'])],
-            'query' => $this->input('mode') === 'user' ? ['required', 'string', 'regex:/^[1-9][0-9]{0,18}$/']
-                : ['required', 'string', 'min:'.$config->integer('keyword_min_length'), 'max:'.$config->integer('keyword_max_length')],
-            'notify_bot' => ['sometimes', 'boolean']];
+        $limits = $config->keywordLimits();
+
+        return [
+            ...$rules,
+            'name' => ['required', 'string', 'max:100'],
+            'mode' => ['required', Rule::in(['keyword', 'user'])],
+            'query' => $this->input('mode') === 'user'
+                ? ['required', 'string', 'regex:/^[1-9][0-9]{0,18}$/']
+                : ['required', 'string', 'min:'.$limits['keyword_min_length'], 'max:'.$limits['keyword_max_length']],
+            'notify_bot' => ['sometimes', 'boolean'],
+        ];
     }
 
     public function messages(): array

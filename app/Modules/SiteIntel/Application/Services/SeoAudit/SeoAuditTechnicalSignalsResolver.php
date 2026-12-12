@@ -49,7 +49,7 @@ final class SeoAuditTechnicalSignalsResolver
     {
         $viewport = '';
         if (preg_match('/<meta[^>]+name\s*=\s*(["\'])viewport\1[^>]+content\s*=\s*(["\'])(.*?)\2[^>]*>/is', $html, $match) === 1) {
-            $viewport = trim((string) ($match[3] ?? ''));
+            $viewport = trim($match[3]);
         }
 
         $viewportLower = mb_strtolower($viewport);
@@ -151,7 +151,7 @@ final class SeoAuditTechnicalSignalsResolver
 
         $blockingScripts = 0;
         preg_match_all('/<script\b[^>]*src\s*=\s*(["\'])(.*?)\1[^>]*>/is', $html, $scriptTags);
-        foreach (($scriptTags[0] ?? []) as $tag) {
+        foreach ($scriptTags[0] as $tag) {
             $lower = mb_strtolower((string) $tag);
             if (! str_contains($lower, ' defer') && ! str_contains($lower, ' async')) {
                 $blockingScripts++;

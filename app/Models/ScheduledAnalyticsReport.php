@@ -37,6 +37,7 @@ abstract class ScheduledAnalyticsReport extends ScheduledReport
         ];
     }
 
+    /** @param Builder<static> $query */
     public function scopeHistoryForUser(Builder $query, int $userId): void
     {
         $query->forUser($userId)->with('schedule')

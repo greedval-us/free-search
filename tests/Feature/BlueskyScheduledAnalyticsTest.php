@@ -10,6 +10,7 @@ use App\Support\PublicBlueskyAccount;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -26,15 +27,15 @@ class BlueskyScheduledAnalyticsTest extends TestCase
     public function test_collects_complete_history_deduplicates_own_posts_and_uses_local_days_including_final_fractional_second(): void
     {
         $gateway = $this->mock(ScheduledBlueskyGatewayInterface::class);
-        $gateway->shouldReceive('getProfiles')->once()->with(['example.bsky.social'])->andReturn($this->profiles());
-        $gateway->shouldReceive('getAuthorFeed')->once()->with(self::DID, 100, null)->andReturn([
+        $gateway->shouldReceive('getProfiles')->once()->with(['example.bsky.social'], Mockery::type(CarbonImmutable::class))->andReturn($this->profiles());
+        $gateway->shouldReceive('getAuthorFeed')->once()->with(self::DID, 100, null, Mockery::type(CarbonImmutable::class))->andReturn([
             'feed' => [
                 ['post' => $this->feedPost('old', '2026-10-01T00:00:00Z')],
                 ['post' => $this->feedPost('first', '2026-10-08T21:00:00Z')],
                 ['post' => $this->feedPost('repost', '2026-10-09T10:00:00Z', 'did:plc:zyxwvutsrqponmlkjihgfedc')],
             ], 'cursor' => 'next',
         ]);
-        $gateway->shouldReceive('getAuthorFeed')->once()->with(self::DID, 100, 'next')->andReturn([
+        $gateway->shouldReceive('getAuthorFeed')->once()->with(self::DID, 100, 'next', Mockery::type(CarbonImmutable::class))->andReturn([
             'feed' => [
                 ['post' => $this->feedPost('first', '2026-10-08T21:00:00Z')],
                 ['post' => $this->feedPost('last', '2026-10-09T20:59:59.999999Z')],
@@ -61,8 +62,8 @@ class BlueskyScheduledAnalyticsTest extends TestCase
     {
         $gateway = $this->mock(ScheduledBlueskyGatewayInterface::class);
         $gateway->shouldReceive('getProfiles')->andReturn($this->profiles());
-        $gateway->shouldReceive('getAuthorFeed')->with(self::DID, 100, null)->once()->andReturn(['feed' => [], 'cursor' => 'next']);
-        $gateway->shouldReceive('getAuthorFeed')->with(self::DID, 100, 'next')->once()
+        $gateway->shouldReceive('getAuthorFeed')->with(self::DID, 100, null, Mockery::type(CarbonImmutable::class))->once()->andReturn(['feed' => [], 'cursor' => 'next']);
+        $gateway->shouldReceive('getAuthorFeed')->with(self::DID, 100, 'next', Mockery::type(CarbonImmutable::class))->once()
             ->andReturn(['feed' => [['post' => $this->feedPost('late', '2026-10-09T10:00:00Z')]]]);
 
         $this->assertSame(1, $this->build()['summary']['postsCount']);

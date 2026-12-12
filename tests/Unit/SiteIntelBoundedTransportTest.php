@@ -123,18 +123,18 @@ class SiteIntelBoundedTransportTest extends TestCase
     {
         $server = new Process([PHP_BINARY, dirname(__DIR__).'/Fixtures/site-intel-http-server.php', (string) $decodedBytes]);
         $server->setTimeout(10);
-        $address = null;
+        $output = '';
 
         try {
             $server->start();
-            $server->waitUntil(static function ($type, string $output) use (&$address): bool {
-                if (preg_match('/LISTEN (127\.0\.0\.1:\d+)/', $output, $matches) !== 1) {
-                    return false;
+            // The process may have printed its address before start() returned.
+            foreach ($server->getIterator(Process::ITER_SKIP_ERR) as $chunk) {
+                $output .= $chunk;
+                if (preg_match('/LISTEN (127\.0\.0\.1:\d+)\r?\n/', $output, $matches)) {
+                    break;
                 }
-                $address = $matches[1];
-
-                return true;
-            });
+            }
+            $address = $matches[1] ?? null;
             $this->assertNotNull($address, $server->getErrorOutput());
             // Test native transports locally; production TargetGuard is untouched.
             $handler = (new SiteIntelBoundedTransport)->wrap(new $transport, 8);

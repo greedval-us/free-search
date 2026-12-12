@@ -25,6 +25,8 @@ export type TelegramPageProps = {
         minPeriodDays: number;
         maxPeriodDays: number;
         defaultPeriodDays: number;
+        scorePriorities: string[];
+        defaultScorePriority: string;
     };
     customRangeMaxDays: { parser: number; analytics: number };
 };
@@ -159,7 +161,7 @@ export type TelegramAnalyticsSummary = {
         canViewStats: boolean;
     } | null;
     score: {
-        priority: 'balanced' | 'reach' | 'discussion' | 'virality';
+        priority: string;
         weights: {
             views: number;
             forwards: number;

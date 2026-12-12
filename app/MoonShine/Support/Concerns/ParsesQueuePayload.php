@@ -24,7 +24,7 @@ trait ParsesQueuePayload
     protected static function resolveExceptionSummary(string $exception): string
     {
         $line = strtok($exception, "\n");
-        if ($line === false || $line === '') {
+        if ($line === false) {
             return __('admin_panel.values.unknown');
         }
 

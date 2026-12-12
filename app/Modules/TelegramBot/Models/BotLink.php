@@ -18,11 +18,13 @@ final class BotLink extends Model
         return ['notifications_enabled' => 'boolean', 'exports_enabled' => 'boolean', 'broadcasts_enabled' => 'boolean'];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<TelegraphChat, $this> */
     public function chat(): BelongsTo
     {
         return $this->belongsTo(TelegraphChat::class, 'telegraph_chat_id');

@@ -20,7 +20,7 @@
         "keyword": "Ключевое слово",
         "user": "ID пользователя Telegram"
     },
-    "matchHelp": "Слово или фраза от {min} символов.",
+    "matchHelp": "Введите слово или фразу длиной от {min} до {max} символов.",
     "userHelp": "Числовой ID автора сообщений, не @username.",
     "groups": "Группы и каналы (до {max})",
     "groupsPlaceholder": "@public_group\nhttps://t.me/public_channel",

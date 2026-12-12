@@ -41,7 +41,7 @@ final class SubscriptionActivationTokenIndexPage extends AdminIndexPage
             BelongsTo::make(
                 __('admin_panel.fields.used_by'),
                 'usedBy',
-                formatted: static fn (?User $model): string => $model?->email ?? __('admin_panel.values.not_available'),
+                formatted: static fn (?User $model): string => $model->email ?? __('admin_panel.values.not_available'),
                 resource: AppUserResource::class,
             ),
             Date::make(__('admin_panel.fields.used_at'), 'used_at')
@@ -58,22 +58,24 @@ final class SubscriptionActivationTokenIndexPage extends AdminIndexPage
     {
         return [
             Select::make(__('admin_panel.fields.plan'), 'plan')->options(self::tokenPlanOptions()),
-            Select::make(__('admin_panel.fields.token_status'), 'token_status')->options([
-                'available' => __('admin_panel.values.available'),
-                'used' => __('admin_panel.values.used'),
-            ]),
+            Select::make(__('admin_panel.fields.token_status'), 'token_status')
+                ->nullable()
+                ->options([
+                    'available' => __('admin_panel.values.available'),
+                    'used' => __('admin_panel.values.used'),
+                ])
+                ->onApply(static fn (Builder $query, mixed $status): Builder => match ($status) {
+                    'available' => self::availableTokens($query),
+                    'used' => $query->whereNotNull('used_at'),
+                    default => $query,
+                }),
         ];
     }
 
-    protected function modifyQueryBuilder(Builder $builder): Builder
+    private static function availableTokens(Builder $query): Builder
     {
-        $status = $this->getQueryParam('token_status');
-
-        return match ($status) {
-            'available' => $builder->whereNull('used_at'),
-            'used' => $builder->whereNotNull('used_at'),
-            default => $builder,
-        };
+        return $query->whereNull('used_at')
+            ->where(static fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
     }
 
     protected function queryTags(): array
@@ -82,9 +84,8 @@ final class SubscriptionActivationTokenIndexPage extends AdminIndexPage
             $this->allTag(static fn (Builder $query): Builder => $query),
             $this->customTag(
                 __('admin_panel.tags.available_tokens'),
-                static fn (Builder $query): Builder => $query->whereNull('used_at'),
+                self::availableTokens(...),
                 'ticket',
-                true,
             ),
             $this->customTag(
                 __('admin_panel.tags.used_tokens'),
@@ -107,10 +108,7 @@ final class SubscriptionActivationTokenIndexPage extends AdminIndexPage
     {
         return array_intersect_key(
             UserSubscriptionIndexPage::planOptions(),
-            array_flip([
-                AccountPlan::Plus->value,
-                AccountPlan::Pro->value,
-            ])
+            array_flip(AccountPlan::paidValues()),
         );
     }
 }

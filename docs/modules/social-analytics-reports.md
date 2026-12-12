@@ -25,6 +25,8 @@ Mastodon использует `MASTODON_API_BASE_URL` и при необходи
 
 Сбор читает все доступные страницы истории и затем фильтрует публикации по точному периоду. По умолчанию предел — 100 страниц: Bluesky до 100 записей на страницу, Mastodon до 40. Превышение предела или зацикливание страниц даёт ошибку; частичный результат не сохраняется как готовый. Для больших аккаунтов увеличьте `*_ANALYTICS_REPORTS_FETCH_MAX_PAGES` с учётом лимитов API и времени worker. Временные ошибки повторяются до трёх раз.
 
+Для Bluesky запрос профиля, загрузка страниц и повторные попытки делят общий лимит времени на сбор. По умолчанию на сбор отводится 115 секунд из 120, ещё 5 секунд предусмотрено на завершение задания. Один запрос занимает до 20 секунд, включая до 5 секунд на соединение. При временной ошибке разрешены две попытки с паузой 250 мс. Таймаут каждой попытки ограничен оставшимся временем. При исчерпании времени формирование отчёта прерывается.
+
 Формирование одного отчёта по одному аккаунту расходует одну единицу `bluesky.analytics` или `mastodon.analytics`. Повторная попытка не списывает её снова; неуспешное формирование возвращает списание в тот же день. Права и владелец проверяются при запуске, сохранении результата, просмотре и отправке.
 
 ## Telegram-бот
@@ -43,6 +45,10 @@ BLUESKY_ANALYTICS_REPORTS_QUEUE_CONNECTION=database
 BLUESKY_ANALYTICS_REPORTS_QUEUE=bluesky-analytics-reports
 BLUESKY_ANALYTICS_REPORTS_TIMEZONE=Europe/Moscow
 BLUESKY_ANALYTICS_REPORTS_FETCH_MAX_PAGES=100
+BLUESKY_ANALYTICS_REPORTS_HTTP_TIMEOUT=20
+BLUESKY_ANALYTICS_REPORTS_CONNECT_TIMEOUT=5
+BLUESKY_ANALYTICS_REPORTS_HTTP_ATTEMPTS=2
+BLUESKY_ANALYTICS_REPORTS_RETRY_DELAY_MS=250
 MASTODON_ANALYTICS_REPORTS_QUEUE_CONNECTION=database
 MASTODON_ANALYTICS_REPORTS_QUEUE=mastodon-analytics-reports
 MASTODON_ANALYTICS_REPORTS_TIMEZONE=Europe/Moscow

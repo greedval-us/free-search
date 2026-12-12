@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserModulePin;
 use App\Services\Dashboard\Contracts\ModulePinServiceInterface;
 use App\Support\Dashboard\DashboardModuleRegistry;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class ModulePinService implements ModulePinServiceInterface
@@ -20,21 +21,19 @@ class ModulePinService implements ModulePinServiceInterface
             return;
         }
 
-        $existing = UserModulePin::query()
-            ->where('user_id', $user->id)
-            ->where('module_key', $moduleKey)
-            ->first();
+        DB::transaction(function () use ($user, $moduleKey): void {
+            // Serialize toggles even when there is no pin row to lock yet.
+            $owner = User::query()->lockForUpdate()->findOrFail($user->id, ['id']);
+            $pin = $owner->modulePins()->where('module_key', $moduleKey)->first();
 
-        if ($existing instanceof UserModulePin) {
-            $existing->delete();
+            if ($pin !== null) {
+                $pin->delete();
 
-            return;
-        }
+                return;
+            }
 
-        UserModulePin::query()->create([
-            'user_id' => $user->id,
-            'module_key' => $moduleKey,
-        ]);
+            $owner->modulePins()->create(['module_key' => $moduleKey]);
+        });
     }
 
     /**

@@ -13,16 +13,37 @@ const props = defineProps<{
 defineEmits<{ create: []; validate: [] }>();
 const form = defineModel<TrackingForm>({ required: true });
 const { t } = useI18n();
+const queryHelp = computed(() =>
+    form.value.mode === 'keyword'
+        ? t('telegramTracking.matchHelp', {
+              min: props.limits.keyword_min_length,
+              max: props.limits.keyword_max_length,
+          })
+        : t('telegramTracking.userHelp')
+);
+const validQuery = computed(() => {
+    const query = form.value.query.trim();
+
+    if (form.value.mode === 'user') {
+        return /^[1-9]\d{0,18}$/.test(query);
+    }
+
+    // Laravel counts Unicode code points, while HTML maxlength counts UTF-16 units.
+    const length = [...query].length;
+
+    return (
+        length >= props.limits.keyword_min_length &&
+        length <= props.limits.keyword_max_length
+    );
+});
+const showQueryError = computed(() => !!form.value.query && !validQuery.value);
 const canCreate = computed(
     () =>
         props.limits.remaining > 0 &&
         form.value.name.trim().length > 0 &&
         form.value.groups.trim().length > 0 &&
         !props.groupsError &&
-        (form.value.mode === 'user'
-            ? /^[1-9]\d{0,18}$/.test(form.value.query.trim())
-            : [...form.value.query.trim()].length >=
-              props.limits.keyword_min_length)
+        validQuery.value
 );
 </script>
 
@@ -30,7 +51,7 @@ const canCreate = computed(
     <form
         class="min-w-0 space-y-4"
         :inert="busy"
-        @submit.prevent="$emit('create')"
+        @submit.prevent="canCreate && !busy && $emit('create')"
     >
         <p
             v-if="!limits.remaining"
@@ -78,26 +99,28 @@ const canCreate = computed(
                     }}</label>
                     <HelpTooltip
                         :label="t(`telegramTracking.modes.${form.mode}`)"
-                        :text="
-                            form.mode === 'keyword'
-                                ? t('telegramTracking.matchHelp', {
-                                      min: limits.keyword_min_length,
-                                  })
-                                : t('telegramTracking.userHelp')
-                        "
+                        :text="queryHelp"
                     />
                 </div>
                 <input
                     id="tracking-query"
                     v-model="form.query"
                     class="intel-input"
-                    :maxlength="form.mode === 'user' ? 19 : 120"
-                    :minlength="
-                        form.mode === 'keyword' ? limits.keyword_min_length : 1
+                    :maxlength="form.mode === 'user' ? 19 : undefined"
+                    :aria-invalid="showQueryError"
+                    :aria-describedby="
+                        showQueryError ? 'tracking-query-error' : undefined
                     "
                     :inputmode="form.mode === 'user' ? 'numeric' : 'text'"
                     required
                 />
+                <span
+                    v-if="showQueryError"
+                    id="tracking-query-error"
+                    role="alert"
+                    class="text-xs text-destructive"
+                    >{{ queryHelp }}</span
+                >
             </div>
         </div>
         <div class="intel-field">

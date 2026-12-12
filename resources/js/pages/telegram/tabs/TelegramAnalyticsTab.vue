@@ -22,7 +22,7 @@ import TelegramAnalyticsTopPosts from './analytics/components/TelegramAnalyticsT
 const {
     t,
     periods,
-    PRIORITIES,
+    priorities,
     form,
     loading,
     error,
@@ -101,7 +101,7 @@ onMounted(() => {
             v-model:date-from="form.dateFrom"
             v-model:date-to="form.dateTo"
             :periods="periods"
-            :priorities="PRIORITIES"
+            :priorities="priorities"
             :period-days="form.periodDays"
             :score-priority="form.scorePriority"
             :date-limits="dateLimits"

@@ -38,9 +38,9 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
         if ($params['mode'] === 'channel' || $params['channelId'] !== '') {
             return $this->channelSummary(
                 channelId: $params['channelId'],
-                periodDays: (int) ($params['periodDays'] ?? $this->config->analyticsDefaultPeriodDays()),
-                dateFrom: (string) ($params['dateFrom'] ?? ''),
-                dateTo: (string) ($params['dateTo'] ?? ''),
+                periodDays: $params['periodDays'],
+                dateFrom: $params['dateFrom'],
+                dateTo: $params['dateTo'],
             );
         }
 
@@ -184,7 +184,7 @@ class AnalyticsSummaryAction extends AbstractYouTubeAction
     }
 
     /**
-     * @return array{from: Carbon, to: Carbon}
+     * @return array{from: CarbonInterface, to: CarbonInterface}
      */
     private function resolveDateRange(int $periodDays, string $dateFrom, string $dateTo): array
     {

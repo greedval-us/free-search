@@ -45,16 +45,19 @@ class TelegramTracking extends Model
             'ended_at' => 'immutable_datetime', 'purge_at' => 'immutable_datetime', 'entitlement_until' => 'immutable_datetime'];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /** @return HasMany<TelegramTrackingSource, $this> */
     public function sources(): HasMany
     {
         return $this->hasMany(TelegramTrackingSource::class, 'tracking_id');
     }
 
+    /** @return HasMany<TelegramTrackingMessage, $this> */
     public function messages(): HasMany
     {
         return $this->hasMany(TelegramTrackingMessage::class, 'tracking_id');

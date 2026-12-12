@@ -28,6 +28,7 @@ final class BotDelivery extends Model
         return ['payload' => 'array', 'automatic' => 'boolean', 'sent_at' => 'datetime', 'dispatched_at' => 'datetime'];
     }
 
+    /** @return BelongsTo<BotLink, $this> */
     public function link(): BelongsTo
     {
         return $this->belongsTo(BotLink::class, 'link_id');

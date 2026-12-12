@@ -9,7 +9,7 @@ class FailedJob extends Model
     public $timestamps = false;
 
     /**
-     * @var array<string>
+     * @var list<string>
      */
     protected $fillable = [
         'uuid',
