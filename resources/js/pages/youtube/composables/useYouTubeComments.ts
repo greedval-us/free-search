@@ -14,9 +14,7 @@ export type VideoComments = {
     openRepliesByCommentId: Record<string, boolean>;
 };
 
-const COMMENTS_PAGE_SIZE = 20;
-
-export function useYouTubeComments(t: Translate) {
+export function useYouTubeComments(t: Translate, pageSize: number) {
     const commentsByVideoId = ref<Record<string, VideoComments>>(
         Object.create(null)
     );
@@ -44,7 +42,7 @@ export function useYouTubeComments(t: Translate) {
             {
                 query: {
                     videoId,
-                    limit: COMMENTS_PAGE_SIZE,
+                    limit: pageSize,
                     order: 'relevance',
                     pageToken: append ? state.nextPageToken : '',
                 },

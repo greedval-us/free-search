@@ -32,6 +32,29 @@ final readonly class ParserRunRecovery
             return $run === null ? 'checkpoint_unavailable' : 'not_stale';
         }
 
+        return $this->recoverStale($store, $userId, $runId, $run, $snapshotBuilder);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $run
+     * @param  callable(array<string, mixed>): array<string, mixed>|null  $snapshotBuilder
+     * @return array<string, mixed>|null
+     */
+    public function refreshIfStale(JsonRunStore $store, int $userId, string $runId, ?array $run, ?callable $snapshotBuilder): ?array
+    {
+        if ($run === null || ! $this->config->queueEnabled() || ! $this->isStale($run)) {
+            return $run;
+        }
+
+        // Recovery rechecks the checkpoint under the writer lock. A stop or cleanup may have won.
+        $this->recoverStale($store, $userId, $runId, $run, $snapshotBuilder);
+
+        return $store->get($userId, $runId);
+    }
+
+    /** @param  array<string, mixed>  $run */
+    private function recoverStale(JsonRunStore $store, int $userId, string $runId, array $run, ?callable $snapshotBuilder): string
+    {
         $connection = (string) config('queue.default');
         if (! in_array(config("queue.connections.{$connection}.driver"), ['database', 'redis', 'beanstalkd', 'sqs'], true)) {
             throw new LogicException('Parser run recovery requires an asynchronous durable queue connection.');

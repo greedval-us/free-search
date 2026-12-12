@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="208" viewBox="0 0 1120 208" role="img" aria-labelledby="title">
+  <title id="title">Free Search — Open Source Intelligence</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".25">
+      <stop stop-color="#020617"/>
+      <stop offset="1" stop-color="#072d49"/>
+    </linearGradient>
+    <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="13" r="1" fill="#67e8f9" opacity=".22"/>
+    </pattern>
+    <g id="node" fill="#a5f3fc">
+      <circle r="12" opacity=".1"/>
+      <circle r="6" fill="#0e7490" stroke="#67e8f9" stroke-width="1.4"/>
+      <circle r="2.5"/>
+    </g>
+  </defs>
+  <rect width="1120" height="208" rx="18" fill="url(#sky)"/>
+  <rect x="554" width="554" height="208" fill="url(#grid)"/>
+  <g transform="translate(39 40) scale(2)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="32" cy="32" r="20" stroke="#22d3ee" stroke-width="6" stroke-dasharray="102 34" transform="rotate(-36 32 32)"/>
+    <path d="M44.4 18.6 51.6 20.3 46.3 25.4" stroke="#67e8f9" stroke-width="3.8"/>
+    <circle cx="22.6" cy="43.7" r="3.4" fill="#67e8f9"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="187" y="111" fill="#f8fafc" font-weight="700" font-size="68" letter-spacing="-2">Free Search</text>
+    <text x="191" y="148" fill="#67e8f9" font-size="16" letter-spacing="3">OPEN SOURCE INTELLIGENCE</text>
+  </g>
+  <g fill="none" stroke="#38bdf8">
+    <g opacity=".22">
+      <circle cx="848" cy="104" r="172"/>
+      <circle cx="848" cy="104" r="121" stroke-dasharray="3 6"/>
+      <circle cx="848" cy="104" r="74"/>
+      <path d="M562 165 672 91 709 23 806 46 916 16 954 64 1077 28 1030 132 1100 175M590 45 672 91 695 184 748 138 874 179 954 64 1030 132 980 191 874 179 848 104 916 16M709 23 748 138 806 46"/>
+    </g>
+    <path d="M627 161 672 91 748 138 848 104 954 64 1030 132 1083 86M672 91 806 46 848 104 980 191 1030 132M748 138 874 179 1030 132" stroke="#22d3ee" opacity=".65" stroke-width="1.5"/>
+    <circle cx="848" cy="104" r="26" stroke="#67e8f9"/>
+    <circle cx="848" cy="104" r="36" stroke-dasharray="2 6"/>
+  </g>
+  <use href="#node" x="672" y="91"/>
+  <use href="#node" x="748" y="138"/>
+  <use href="#node" x="806" y="46"/>
+  <use href="#node" x="954" y="64"/>
+  <use href="#node" x="874" y="179"/>
+  <use href="#node" x="1030" y="132"/>
+  <use href="#node" transform="translate(848 104) scale(1.8)"/>
+  <path d="M604 104h22m-11-11v22m437-83h22m-11-11v22" stroke="#67e8f9" opacity=".6"/>
+</svg>

@@ -3,6 +3,7 @@
 namespace App\Modules\Telegram\DTO\Request;
 
 use App\Exceptions\Domain\DomainValidationException;
+use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 
 class SearchMessagesDTO
 {
@@ -36,7 +37,7 @@ class SearchMessagesDTO
         }
 
         $limit = (int) ($params['limit'] ?? 20);
-        $limit = max(1, min($limit, 100));
+        $limit = max(1, min($limit, TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE));
 
         $offsetId = max(0, (int) ($params['offset_id'] ?? 0));
         $addOffset = max(0, (int) ($params['add_offset'] ?? 0));

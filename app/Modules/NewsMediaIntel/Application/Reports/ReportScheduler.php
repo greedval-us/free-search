@@ -50,26 +50,39 @@ final readonly class ReportScheduler
         return $dispatched;
     }
 
-    public function createOccurrence(NewsMediaReportSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): void
+    /** @return list<int> IDs of newly created reports */
+    public function createOccurrence(NewsMediaReportSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): array
     {
+        $reportIds = [];
         foreach ($schedule->queries as $query) {
-            NewsMediaScheduledReport::query()->firstOrCreate([
+            $report = NewsMediaScheduledReport::query()->firstOrCreate([
                 'schedule_id' => $schedule->id, 'query' => $query, 'scheduled_for' => $scheduledFor,
             ], ['user_id' => $schedule->user_id, 'status' => NewsMediaScheduledReport::PENDING,
                 'brand' => $schedule->brand, 'competitors' => $schedule->competitors,
                 'domain' => $schedule->domain, 'search_options' => $schedule->search_options,
                 'is_manual' => $manual, 'available_at' => now()]);
+            if ($report->wasRecentlyCreated) {
+                $reportIds[] = $report->id;
+            }
         }
+
+        return $reportIds;
     }
 
-    public function dispatch(): int
+    /** @param  list<int>|null  $reportIds  Null selects the next scheduled batch. */
+    public function dispatch(?array $reportIds = null): int
     {
         $this->config->ensureQueue();
-        $reports = NewsMediaScheduledReport::query()->whereIn('status', [NewsMediaScheduledReport::PENDING, NewsMediaScheduledReport::PROCESSING])
+        $query = NewsMediaScheduledReport::query()->whereIn('status', [NewsMediaScheduledReport::PENDING, NewsMediaScheduledReport::PROCESSING])
             ->where(fn ($query) => $query->whereNull('available_at')->orWhere('available_at', '<=', now()))
-            ->leaseAvailable()->orderBy('id')->limit($this->config->integer('dispatch_batch'))->get();
+            ->leaseAvailable()->orderBy('id');
+        if ($reportIds === null) {
+            $query->limit($this->config->integer('dispatch_batch'));
+        } else {
+            $query->whereKey($reportIds);
+        }
         $count = 0;
-        foreach ($reports as $report) {
+        foreach ($query->get() as $report) {
             // Keep queued jobs valid across long backlogs. Only a crashed processing worker is fenced.
             $token = $report->status === NewsMediaScheduledReport::PENDING && $report->lease_token !== null
                 ? $report->lease_token : (string) Str::uuid();

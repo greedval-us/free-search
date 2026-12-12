@@ -39,9 +39,7 @@ final readonly class ParserRunExecutionCoordinator
                 if ($activeRun !== null) {
                     $storedRun = $runStore->get($userId, $activeRun->run_id);
                     if ($this->shouldContinue($storedRun)) {
-                        $this->recovery->recover($runStore, $userId, (string) $storedRun['runId'], $snapshotBuilder);
-
-                        return $runStore->get($userId, (string) $storedRun['runId']) ?? $storedRun;
+                        return $this->recovery->refreshIfStale($runStore, $userId, $activeRun->run_id, $storedRun, $snapshotBuilder) ?? $storedRun;
                     }
                 }
 
@@ -84,13 +82,9 @@ final readonly class ParserRunExecutionCoordinator
         ?callable $snapshotBuilder = null,
     ): ?array {
         if ($this->config->queueEnabled()) {
-            $run = $runStore->get($userId, $runId);
-            if ($run !== null) {
-                $this->recovery->recover($runStore, $userId, $runId, $snapshotBuilder);
-                $run = $runStore->get($userId, $runId);
-            }
-
-            return $run;
+            return $this->recovery->refreshIfStale(
+                $runStore, $userId, $runId, $runStore->get($userId, $runId), $snapshotBuilder,
+            );
         }
 
         return $this->advance($runStore, $userId, $runId, $advance, $snapshotBuilder);

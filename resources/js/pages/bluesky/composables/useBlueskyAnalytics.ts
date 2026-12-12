@@ -11,27 +11,26 @@ import type {
     BlueskyActor,
     BlueskyAnalyticsPayload,
     BlueskyHashtagProfile,
+    BlueskyPageProps,
 } from '../types';
 
 type TranslateFn = (key: string) => string;
 
 type AnalyticsMode = 'account' | 'hashtag';
 
-const LIMIT_MIN = 1;
-const LIMIT_MAX = 20;
-const DEFAULT_LIMIT = 10;
 const DEFAULT_PAGES = 3;
 const PAGES_MIN = 1;
 const PAGES_MAX = 5;
 
 export const useBlueskyAnalytics = (
     t: TranslateFn,
-    locale: { value: string }
+    locale: { value: string },
+    limits: BlueskyPageProps['searchLimits']
 ) => {
     const form = ref({
         mode: 'account' as AnalyticsMode,
         target: '',
-        limit: DEFAULT_LIMIT,
+        limit: limits.default,
         pages: DEFAULT_PAGES,
         dateFrom: '',
         dateTo: '',
@@ -75,9 +74,9 @@ export const useBlueskyAnalytics = (
     const clampLimit = () => {
         form.value.limit = clampNumber(
             form.value.limit,
-            LIMIT_MIN,
-            LIMIT_MAX,
-            DEFAULT_LIMIT
+            1,
+            limits.max,
+            limits.default
         );
     };
 
@@ -221,7 +220,7 @@ export const useBlueskyAnalytics = (
     };
 
     return {
-        limitMax: LIMIT_MAX,
+        limitMax: limits.max,
         form,
         loading,
         error,

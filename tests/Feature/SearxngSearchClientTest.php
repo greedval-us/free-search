@@ -110,6 +110,32 @@ class SearxngSearchClientTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_news_keeps_alternate_urls_across_pages_but_not_across_searches(): void
+    {
+        $first = $this->article('a', ['engine' => 'google news']);
+        $alias = [...$first, 'url' => 'https://example.com/b', 'engine' => 'bing news'];
+        $update = [...$alias, 'content' => 'A longer description of the same story', 'engine' => 'brave.news'];
+        Http::fake(['http://127.0.0.1:8088/search' => Http::sequence()
+            ->push(['results' => [$first, $alias]])
+            ->push(['results' => [$update]])
+            ->push(['results' => []])
+            ->push(['results' => [$first, $alias, $update]])
+            ->push(['results' => []])
+            ->push(['results' => [$alias]])
+            ->push(['results' => []])]);
+
+        $client = $this->client();
+        $paged = $client->search('research')->mentions;
+        $together = $client->search('research')->mentions;
+
+        $this->assertEquals($together, $paged);
+        $this->assertCount(1, $paged);
+        $this->assertSame($update['content'], $paged[0]->snippet);
+        $this->assertSame(1, $paged[0]->position);
+        $this->assertSame(['bing news', 'brave.news', 'google news'], $paged[0]->engines);
+        $this->assertSame(['bing news'], $client->search('another query')->mentions[0]->engines);
+    }
+
     public function test_url_content_bridges_keep_provenance_of_every_joined_group(): void
     {
         $config = NewsMediaIntelConfig::fromArray([]);

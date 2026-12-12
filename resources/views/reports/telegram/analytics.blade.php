@@ -179,7 +179,8 @@
                 'singleMessageAuthors' => 'Single-Message Authors',
                 'returningAuthors' => 'Returning Authors',
                 'topAuthorShare' => 'Top Author Share, %',
-                'top5AuthorsShare' => 'Top 5 Authors Share, %',
+                'topAuthorsShare' => 'Share of messages from the top %d',
+                'legacyTopAuthorsShare' => 'Share of messages from top authors',
                 'concentrationIndex' => 'Concentration Index',
                 'mostActiveHours' => 'Most Active Hours',
                 'antiFraud' => 'Anti-Fraud',
@@ -251,7 +252,8 @@
                 'singleMessageAuthors' => 'Авторы с 1 сообщением',
                 'returningAuthors' => 'Повторно активные',
                 'topAuthorShare' => 'Доля топ-автора, %',
-                'top5AuthorsShare' => 'Доля топ-5 авторов, %',
+                'topAuthorsShare' => 'Доля сообщений авторов из топ-%d',
+                'legacyTopAuthorsShare' => 'Доля сообщений ведущих авторов',
                 'concentrationIndex' => 'Индекс концентрации',
                 'mostActiveHours' => 'Самые активные часы',
                 'antiFraud' => 'Anti-Fraud',
@@ -529,8 +531,10 @@
                             <div class="value">{{ $audience['topAuthorShare'] ?? 0 }}%</div>
                         </article>
                         <article class="metric">
-                            <div class="label">{{ $tr['top5AuthorsShare'] }}</div>
-                            <div class="value">{{ $audience['top5AuthorsShare'] ?? 0 }}%</div>
+                            <div class="label">{{ isset($audience['topAuthorsLimit'])
+                                ? sprintf($tr['topAuthorsShare'], $audience['topAuthorsLimit'])
+                                : $tr['legacyTopAuthorsShare'] }}</div>
+                            <div class="value">{{ $audience['topAuthorsShare'] ?? $audience['top5AuthorsShare'] ?? 0 }}%</div>
                         </article>
                         <article class="metric">
                             <div class="label">{{ $tr['concentrationIndex'] }}</div>

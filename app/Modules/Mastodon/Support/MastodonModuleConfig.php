@@ -4,6 +4,8 @@ namespace App\Modules\Mastodon\Support;
 
 final class MastodonModuleConfig
 {
+    public const SEARCH_TYPES = ['all', 'statuses', 'accounts', 'hashtags'];
+
     private const DEFAULT_TIMEZONE = 'UTC';
 
     /**
@@ -11,11 +13,13 @@ final class MastodonModuleConfig
      */
     public static function fromArray(array $config, string $timezone = self::DEFAULT_TIMEZONE): self
     {
+        $type = $config['default_type'] ?? null;
+
         return new self(
             timezone: trim($timezone) !== '' ? $timezone : self::DEFAULT_TIMEZONE,
             searchLimitDefault: max(1, self::intValue($config, 'search_limit_default', 10)),
             searchLimitMax: max(1, self::intValue($config, 'search_limit_max', 20)),
-            defaultType: self::stringValue($config, 'default_type', 'statuses'),
+            defaultType: in_array($type, self::SEARCH_TYPES, true) ? $type : 'statuses',
         );
     }
 
@@ -44,16 +48,6 @@ final class MastodonModuleConfig
     public function defaultType(): string
     {
         return $this->defaultType;
-    }
-
-    /**
-     * @param  array<string, mixed>  $config
-     */
-    private static function stringValue(array $config, string $key, string $default): string
-    {
-        $value = $config[$key] ?? null;
-
-        return is_string($value) ? $value : $default;
     }
 
     /**

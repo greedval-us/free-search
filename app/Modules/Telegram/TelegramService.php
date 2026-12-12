@@ -110,7 +110,7 @@ class TelegramService implements TelegramGatewayInterface
                 return $this->failedCommentsPage();
             }
 
-            $safeLimit = max(self::MIN_COMMENTS_LIMIT, min($limit, 100));
+            $safeLimit = max(self::MIN_COMMENTS_LIMIT, min($limit, self::MAX_MESSAGES_PER_PAGE));
             $result = $this->commentsAction->execute(
                 channelId: $channel,
                 postIds: [$postId],

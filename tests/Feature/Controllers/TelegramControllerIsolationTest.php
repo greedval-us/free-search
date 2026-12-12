@@ -29,17 +29,29 @@ class TelegramControllerIsolationTest extends TestCase
     use MocksTelegramServices;
     use RefreshDatabase;
 
-    public function test_telegram_page_exposes_the_configured_custom_date_limits(): void
+    public function test_telegram_page_exposes_the_configured_date_and_search_limits(): void
     {
         config()->set('osint.telegram.parser.custom_range_max_days', 4);
         config()->set('osint.telegram.analytics.custom_range_max_days', 2);
+        config()->set('osint.telegram.search', [
+            'messages_limit_default' => 120, 'messages_limit_max' => 83,
+            'comments_limit_default' => 20, 'comments_limit_max' => 7,
+        ]);
         app()->forgetInstance(TelegramConfig::class);
 
         $this->actingAs($this->paidUser())->get(route('telegram'))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->component('Telegram')
                 ->where('customRangeMaxDays.parser', 4)
-                ->where('customRangeMaxDays.analytics', 2));
+                ->where('customRangeMaxDays.analytics', 2)
+                ->where('searchLimits.default', 83)
+                ->where('searchLimits.max', 83)
+                ->where('searchLimits.commentsDefault', 7));
+
+        $this->getJson(route('telegram.search.messages', ['chatUsername' => 'example', 'limit' => 84]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
+        $this->getJson(route('telegram.search.comments', ['chatUsername' => 'example', 'postId' => 1, 'limit' => 8]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
     }
 
     public function test_telegram_search_messages_controller_returns_dto_payload(): void

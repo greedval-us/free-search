@@ -16,6 +16,8 @@ stateDiagram-v2
 
 ## Start и execution
 
+В режиме очереди запрос статуса читает JSON один раз для актуального или завершённого запуска. Если время последнего обновления указывает на возможное зависание, восстановление повторно проверяет состояние под блокировкой и возвращает результат нового чтения. Так учитываются параллельная остановка, очистка и завершение работы.
+
 Application Service передаёт context в module `*ParserRunStore`. `ParserRunExecutionCoordinator` под cache lock не допускает второй active run того же module для пользователя, создаёт UUID/initial state, записывает JSON на private disk и синхронизирует `parser_runs` metadata. При queue mode dispatch идёт в `ProcessParserRun`.
 
 Job выполняет один collector step и, если status всё ещё `running`, планирует следующий с `PARSER_RUN_QUEUE_STEP_DELAY_SECONDS`. Таймаут составляет 120 секунд. Ошибка внешнего запроса в queue mode пробрасывается worker для повторения от последнего checkpoint; повторы ограничены тремя исключениями и часовым окном на шаг. Retry deadline хранится в JSON cursor и не обновляется при восстановлении зависшего шага. Ожидание `WithoutOverlapping` не считается исключением. При выключенной queue status request сам вызывает один `advance`; ошибка завершает его с partial snapshot.

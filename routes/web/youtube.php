@@ -4,12 +4,23 @@ use App\Http\Controllers\YouTube\YouTubeAnalyticsController;
 use App\Http\Controllers\YouTube\YouTubeAnalyticsReportsController;
 use App\Http\Controllers\YouTube\YouTubeParserController;
 use App\Http\Controllers\YouTube\YouTubeSearchController;
+use App\Modules\YouTube\Support\YouTubeModuleConfig;
 use App\Support\Http\RouteThrottle;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
-Route::inertia('youtube', 'YouTube')
-    ->middleware('feature.access')
-    ->name('youtube');
+Route::get('youtube', static fn (YouTubeModuleConfig $config) => Inertia::render('YouTube', [
+    'searchLimits' => [
+        'default' => $config->searchLimitDefault(),
+        'max' => $config->searchLimitMax(),
+        'commentsDefault' => $config->parserCommentsLimitDefault(),
+    ],
+    'analyticsLimits' => [
+        'periodDays' => $config->analyticsPeriodDays(),
+        'defaultPeriodDays' => $config->analyticsDefaultPeriodDays(),
+        'customRangeMaxDays' => $config->analyticsCustomRangeMaxDays(),
+    ],
+]))->middleware('feature.access')->name('youtube');
 
 Route::prefix('youtube')->name('youtube.')->group(function (): void {
     Route::prefix('search')->name('search.')->group(function (): void {

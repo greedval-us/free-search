@@ -85,6 +85,8 @@ HTML/JSON обычной вкладки аналитики привязаны к
 
 ## Module limits
 
+Страницы Telegram, YouTube, Bluesky и Mastodon получают параметры поиска через Inertia. Значение по умолчанию ограничивается максимумом. Например, при `OSINT_YOUTUBE_SEARCH_LIMIT_DEFAULT=10` и `OSINT_YOUTUBE_SEARCH_LIMIT_MAX=5` форма и сервер используют 5. После изменения переменных обновите кэш конфигурации Laravel, перезапустите обработчики очередей и перезагрузите страницу.
+
 - Telegram: `OSINT_TELEGRAM_ANALYTICS_*`, `OSINT_TELEGRAM_MESSAGES_*`, `OSINT_TELEGRAM_COMMENTS_*`, `OSINT_TELEGRAM_PARSER_*`.
 - YouTube: `OSINT_YOUTUBE_ANALYTICS_*`, `OSINT_YOUTUBE_PARSER_*`, `OSINT_YOUTUBE_SEARCH_*`.
 - Bluesky: `OSINT_BLUESKY_SEARCH_*`.
@@ -94,6 +96,10 @@ HTML/JSON обычной вкладки аналитики привязаны к
 - Frontend retries: `OSINT_FRONTEND_RETRY_*`; config передаётся через Inertia shared props.
 
 `OSINT_FIO_*` и `OSINT_USERNAME_*` из example сейчас не соответствуют активным backend modules/routes и считаются legacy/unwired settings.
+
+## Уведомления
+
+`NOTIFICATION_PREVIEW_LIMIT` ограничивает список последних уведомлений в интерфейсе (от 1 до 50, по умолчанию 8). Счётчик непрочитанных учитывает все уведомления. `SUBSCRIPTION_EXPIRY_NOTIFICATION_TIME` задаёт время отправки напоминаний об окончании подписки в часовом поясе приложения. Значение задаётся в формате `HH:MM`. Если оно отсутствует или некорректно, используется `09:00`.
 
 ## Billing и Feature Access
 

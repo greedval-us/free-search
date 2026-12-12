@@ -31,104 +31,86 @@ final class AdminControlAnalyticsService
         $weekAgo = $now->subDays(7);
         $monthAgo = $now->subDays(30);
 
-        $usersTotal = User::query()->count();
-        $activeSubscriptions = UserSubscription::query()
-            ->where('status', UserSubscription::STATUS_ACTIVE)
-            ->where('starts_at', '<=', $now)
-            ->where('ends_at', '>', $now);
+        $users = User::query()->toBase()
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS registered_24h', [$dayAgo])
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS registered_7d', [$weekAgo])
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS registered_30d', [$monthAgo])
+            ->selectRaw('COUNT(CASE WHEN is_blocked = ? THEN 1 END) AS blocked', [true])
+            ->first();
 
-        $usersPaidTotal = UserSubscription::query()
+        $paidSubscriptions = UserSubscription::query()
             ->whereIn('plan', [User::SUBSCRIPTION_PLAN_PLUS, User::SUBSCRIPTION_PLAN_PRO])
-            ->distinct('user_id')
-            ->count('user_id');
-        $usersPaidActive = (clone $activeSubscriptions)
-            ->whereIn('plan', [User::SUBSCRIPTION_PLAN_PLUS, User::SUBSCRIPTION_PLAN_PRO])
-            ->distinct('user_id')
-            ->count('user_id');
-        $usersPlusActive = (clone $activeSubscriptions)
-            ->where('plan', User::SUBSCRIPTION_PLAN_PLUS)
-            ->distinct('user_id')
-            ->count('user_id');
-        $usersProActive = (clone $activeSubscriptions)
-            ->where('plan', User::SUBSCRIPTION_PLAN_PRO)
-            ->distinct('user_id')
-            ->count('user_id');
+            ->select('user_id', 'plan')
+            ->selectRaw(
+                'CASE WHEN status = ? AND starts_at <= ? AND ends_at > ? THEN user_id END AS active_user_id',
+                [UserSubscription::STATUS_ACTIVE, $now, $now],
+            );
+        $paid = DB::query()->fromSub($paidSubscriptions, 'paid_subscriptions')
+            ->selectRaw('COUNT(DISTINCT user_id) AS total')
+            ->selectRaw('COUNT(DISTINCT active_user_id) AS active')
+            ->selectRaw('COUNT(DISTINCT CASE WHEN plan = ? THEN active_user_id END) AS plus_active', [User::SUBSCRIPTION_PLAN_PLUS])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN plan = ? THEN active_user_id END) AS pro_active', [User::SUBSCRIPTION_PLAN_PRO])
+            ->first();
 
+        // Keep the all-time count separate so the other metrics can use the created_at index.
         $requestsTotal = RequestLog::query()->count();
-        $requests24h = RequestLog::query()->where('created_at', '>=', $dayAgo)->count();
-        $requests7d = RequestLog::query()->where('created_at', '>=', $weekAgo)->count();
-        $requests30d = RequestLog::query()->where('created_at', '>=', $monthAgo)->count();
+        $requests = RequestLog::query()->toBase()
+            ->where('created_at', '>=', $monthAgo)
+            ->selectRaw('COUNT(*) AS requests_30d')
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS requests_7d', [$weekAgo])
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS requests_24h', [$dayAgo])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN created_at >= ? THEN user_id END) AS users_7d', [$weekAgo])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN created_at >= ? THEN user_id END) AS users_24h', [$dayAgo])
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? AND status_code BETWEEN 400 AND 499 THEN 1 END) AS errors_4xx', [$dayAgo])
+            ->selectRaw('COUNT(CASE WHEN created_at >= ? AND status_code BETWEEN 500 AND 599 THEN 1 END) AS errors_5xx', [$dayAgo])
+            ->selectRaw("COUNT(DISTINCT NULLIF(module_key, '')) AS modules_30d")
+            ->selectRaw('AVG(CASE WHEN created_at >= ? THEN response_time END) AS avg_response_ms', [$dayAgo])
+            ->first();
 
-        $avgResponseMs24h = (float) RequestLog::query()
-            ->where('created_at', '>=', $dayAgo)
-            ->avg('response_time');
+        $jobs = QueueJob::query()->toBase()
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COUNT(CASE WHEN available_at <= ? AND (reserved_at IS NULL OR reserved_at = 0) THEN 1 END) AS ready', [$now->timestamp])
+            ->selectRaw('COUNT(CASE WHEN reserved_at > 0 THEN 1 END) AS in_progress')
+            ->first();
+        $failedJobs = FailedJob::query()->toBase()
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COUNT(CASE WHEN failed_at >= ? THEN 1 END) AS failed_24h', [$dayAgo])
+            ->first();
+        $runs = ParserRun::query()->toBase()
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS active', [ParserRunStatus::Running->value])
+            ->selectRaw('COUNT(CASE WHEN status = ? AND finished_at >= ? THEN 1 END) AS completed_24h', [ParserRunStatus::Completed->value, $dayAgo])
+            ->selectRaw('COUNT(CASE WHEN status = ? AND finished_at >= ? THEN 1 END) AS failed_24h', [ParserRunStatus::Failed->value, $dayAgo])
+            ->first();
 
         return [
-            'users_total' => $usersTotal,
-            'users_registered_24h' => User::query()->where('created_at', '>=', $dayAgo)->count(),
-            'users_registered_7d' => User::query()->where('created_at', '>=', $weekAgo)->count(),
-            'users_registered_30d' => User::query()->where('created_at', '>=', $monthAgo)->count(),
-            'users_paid_total' => $usersPaidTotal,
-            'users_paid_active' => $usersPaidActive,
-            'users_plus_active' => $usersPlusActive,
-            'users_pro_active' => $usersProActive,
-            'users_blocked' => User::query()->where('is_blocked', true)->count(),
-            'users_active_24h' => RequestLog::query()
-                ->where('created_at', '>=', $dayAgo)
-                ->whereNotNull('user_id')
-                ->distinct('user_id')
-                ->count('user_id'),
-            'users_active_7d' => RequestLog::query()
-                ->where('created_at', '>=', $weekAgo)
-                ->whereNotNull('user_id')
-                ->distinct('user_id')
-                ->count('user_id'),
+            'users_total' => (int) $users->total,
+            'users_registered_24h' => (int) $users->registered_24h,
+            'users_registered_7d' => (int) $users->registered_7d,
+            'users_registered_30d' => (int) $users->registered_30d,
+            'users_paid_total' => (int) $paid->total,
+            'users_paid_active' => (int) $paid->active,
+            'users_plus_active' => (int) $paid->plus_active,
+            'users_pro_active' => (int) $paid->pro_active,
+            'users_blocked' => (int) $users->blocked,
+            'users_active_24h' => (int) $requests->users_24h,
+            'users_active_7d' => (int) $requests->users_7d,
             'requests_total' => $requestsTotal,
-            'requests_24h' => $requests24h,
-            'requests_7d' => $requests7d,
-            'requests_30d' => $requests30d,
-            'errors_4xx_24h' => RequestLog::query()
-                ->where('created_at', '>=', $dayAgo)
-                ->whereBetween('status_code', [400, 499])
-                ->count(),
-            'errors_5xx_24h' => RequestLog::query()
-                ->where('created_at', '>=', $dayAgo)
-                ->whereBetween('status_code', [500, 599])
-                ->count(),
-            'queue_jobs_total' => QueueJob::query()->count(),
-            'queue_jobs_ready' => QueueJob::query()
-                ->where('available_at', '<=', $now->timestamp)
-                ->where(static function ($query): void {
-                    $query->whereNull('reserved_at')
-                        ->orWhere('reserved_at', 0);
-                })
-                ->count(),
-            'queue_jobs_in_progress' => QueueJob::query()
-                ->whereNotNull('reserved_at')
-                ->where('reserved_at', '>', 0)
-                ->count(),
-            'failed_jobs_total' => FailedJob::query()->count(),
-            'failed_jobs_24h' => FailedJob::query()
-                ->where('failed_at', '>=', $dayAgo)
-                ->count(),
-            'parser_runs_active' => ParserRun::query()
-                ->where('status', ParserRunStatus::Running->value)
-                ->count(),
-            'parser_runs_completed_24h' => ParserRun::query()
-                ->where('status', ParserRunStatus::Completed->value)
-                ->where('finished_at', '>=', $dayAgo)
-                ->count(),
-            'parser_runs_failed_24h' => ParserRun::query()
-                ->where('status', ParserRunStatus::Failed->value)
-                ->where('finished_at', '>=', $dayAgo)
-                ->count(),
-            'modules_used_30d' => RequestLog::query()
-                ->where('created_at', '>=', $monthAgo)
-                ->whereNotNull('module_key')
-                ->where('module_key', '<>', '')
-                ->distinct('module_key')
-                ->count('module_key'),
-            'avg_response_ms_24h' => round($avgResponseMs24h, 2),
+            'requests_24h' => (int) $requests->requests_24h,
+            'requests_7d' => (int) $requests->requests_7d,
+            'requests_30d' => (int) $requests->requests_30d,
+            'errors_4xx_24h' => (int) $requests->errors_4xx,
+            'errors_5xx_24h' => (int) $requests->errors_5xx,
+            'queue_jobs_total' => (int) $jobs->total,
+            'queue_jobs_ready' => (int) $jobs->ready,
+            'queue_jobs_in_progress' => (int) $jobs->in_progress,
+            'failed_jobs_total' => (int) $failedJobs->total,
+            'failed_jobs_24h' => (int) $failedJobs->failed_24h,
+            'parser_runs_active' => (int) $runs->active,
+            'parser_runs_completed_24h' => (int) $runs->completed_24h,
+            'parser_runs_failed_24h' => (int) $runs->failed_24h,
+            'modules_used_30d' => (int) $requests->modules_30d,
+            'avg_response_ms_24h' => round((float) $requests->avg_response_ms, 2),
         ];
     }
 

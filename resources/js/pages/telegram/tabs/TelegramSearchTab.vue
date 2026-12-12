@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { ChevronDown, ChevronUp } from 'lucide-vue-next';
 import { computed, onMounted } from 'vue';
 import IntelAdvancedFilters from '@/components/ui/IntelAdvancedFilters.vue';
@@ -12,11 +13,12 @@ import {
     readRepeatQueryParam,
 } from '@/composables/useRepeatQuery';
 import { useTelegramSearch } from '../composables/useTelegramSearch';
+import type { TelegramPageProps } from '../types';
 
 const { t, locale } = useI18n();
+const { searchLimits } = usePage<TelegramPageProps>().props;
 
 const {
-    LIMIT_MAX,
     form,
     loading,
     loadingMore,
@@ -38,7 +40,7 @@ const {
     loadComments,
     toggleComments,
     commentsToggleLabel,
-} = useTelegramSearch(t);
+} = useTelegramSearch(t, searchLimits);
 
 const canSearch = computed(() => form.chatUsername.trim().length > 0);
 const loadedCount = computed(() => items.value.length);
@@ -187,7 +189,7 @@ onMounted(() => {
                         v-model.number="form.limit"
                         type="number"
                         min="1"
-                        :max="LIMIT_MAX"
+                        :max="searchLimits.max"
                         class="intel-input"
                         @input="clampLimit"
                         @blur="clampLimit"

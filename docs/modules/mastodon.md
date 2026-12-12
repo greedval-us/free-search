@@ -18,7 +18,7 @@ Search/Analytics/Parser Application Services используют Actions, Prese
 
 `MASTODON_API_BASE_URL` выбирает instance, `MASTODON_API_TOKEN` задаёт token; timeout/retry находятся в `config/services.php`. Search limits находятся в `config/osint/mastodon.php`.
 
-> Beta configuration issue: root `config/osint.php` сейчас не подключает nested `mastodon.php`. До исправления проверьте результат `config('osint.mastodon')` в целевом окружении; не считайте declared defaults гарантированно активными.
+Вкладки поиска и аналитики получают размер страницы по умолчанию и верхнюю границу через Inertia-свойство `searchLimits`. Значения берутся из `OSINT_MASTODON_SEARCH_LIMIT_DEFAULT` и `OSINT_MASTODON_SEARCH_LIMIT_MAX`. Начальный тип поиска задаёт `OSINT_MASTODON_SEARCH_DEFAULT_TYPE`. Доступны `statuses`, `accounts`, `hashtags` и `all`. При неверном значении используется `statuses`.
 
 ## Beta limitations
 

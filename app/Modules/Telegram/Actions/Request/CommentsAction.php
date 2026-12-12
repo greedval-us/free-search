@@ -5,6 +5,7 @@ namespace App\Modules\Telegram\Actions\Request;
 use App\Modules\ParserSupport\ParserRunSourceRequestBudget;
 use App\Modules\Telegram\Access\PublicTelegramSource;
 use App\Modules\Telegram\Actions\AbstractTelegramAction;
+use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 use Closure;
 use danog\DialogId\DialogId;
 use RuntimeException;
@@ -15,7 +16,7 @@ class CommentsAction extends AbstractTelegramAction
         string $channelId,
         array $postIds,
         int $delayMs = 500,
-        int $commentsPerRequest = 100,
+        int $commentsPerRequest = TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE,
         int $maxPages = 10,
         int $offsetId = 0
     ): array {
@@ -28,7 +29,7 @@ class CommentsAction extends AbstractTelegramAction
             )
         );
 
-        $commentsPerRequest = max(1, min($commentsPerRequest, 100));
+        $commentsPerRequest = max(1, min($commentsPerRequest, TelegramGatewayInterface::MAX_MESSAGES_PER_PAGE));
         $maxPages = max(1, $maxPages);
         $delayMs = max(0, $delayMs);
 

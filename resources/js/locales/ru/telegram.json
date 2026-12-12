@@ -254,7 +254,8 @@
             "singleMessageAuthors": "Авторы с 1 сообщением",
             "returningAuthors": "Повторно активные",
             "topAuthorShare": "Доля топ-автора",
-            "top5AuthorsShare": "Доля топ-5 авторов",
+            "topAuthorsShare": "Доля сообщений авторов из топ-{count}",
+            "legacyTopAuthorsShare": "Доля сообщений ведущих авторов",
             "concentrationIndex": "Индекс концентрации"
         },
         "charts": {

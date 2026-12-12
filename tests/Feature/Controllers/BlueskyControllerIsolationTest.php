@@ -5,6 +5,7 @@ namespace Tests\Feature\Controllers;
 use App\Exceptions\PublicException;
 use App\Models\User;
 use App\Modules\Bluesky\Analytics\Contracts\BlueskyAnalyticsApplicationServiceInterface;
+use App\Modules\Bluesky\Core\Contracts\BlueskyGatewayInterface;
 use App\Modules\Bluesky\DTO\Request\BlueskyAnalyticsQueryDTO;
 use App\Modules\Bluesky\DTO\Request\BlueskyParserStartDTO;
 use App\Modules\Bluesky\DTO\Request\BlueskySearchQueryDTO;
@@ -15,7 +16,9 @@ use App\Modules\Bluesky\DTO\Result\BlueskySearchResultDTO;
 use App\Modules\Bluesky\DTO\Result\BlueskyThreadResultDTO;
 use App\Modules\Bluesky\Parser\Contracts\BlueskyParserApplicationServiceInterface;
 use App\Modules\Bluesky\Search\Contracts\BlueskySearchApplicationServiceInterface;
+use App\Modules\Bluesky\Support\BlueskyModuleConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Mockery;
 use Tests\Feature\Concerns\CreatesSubscribedUser;
 use Tests\TestCase;
@@ -24,6 +27,65 @@ class BlueskyControllerIsolationTest extends TestCase
 {
     use CreatesSubscribedUser;
     use RefreshDatabase;
+
+    public function test_bluesky_page_and_validation_use_the_same_limits(): void
+    {
+        config()->set('osint.bluesky', [
+            'search_limit_default' => 10, 'search_limit_max' => 4,
+            'default_type' => 'all', 'default_sort' => 'top',
+        ]);
+        app()->forgetInstance(BlueskyModuleConfig::class);
+        $gateway = $this->mock(BlueskyGatewayInterface::class);
+        $gateway->shouldReceive('searchPosts')->once()
+            ->with(['q' => 'news', 'limit' => 4, 'sort' => 'top'])
+            ->andReturn(['posts' => []]);
+        $gateway->shouldReceive('searchActors')->once()
+            ->with(['q' => 'news', 'limit' => 4])
+            ->andReturn(['actors' => []]);
+
+        $this->actingAs($this->createSubscribedUser())->get(route('bluesky'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('Bluesky')
+                ->where('searchLimits.default', 4)
+                ->where('searchLimits.max', 4)
+                ->where('searchDefaults.type', 'all')
+                ->where('searchDefaults.sort', 'top'));
+
+        $this->getJson(route('bluesky.search.index', ['q' => 'news']))
+            ->assertOk()->assertJsonPath('data.meta.type', 'all');
+        $this->getJson(route('bluesky.search.index', ['q' => 'news', 'limit' => 5]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
+    }
+
+    public function test_invalid_bluesky_search_defaults_fall_back_to_latest_posts(): void
+    {
+        $config = BlueskyModuleConfig::fromArray(['default_type' => 'invalid', 'default_sort' => 'invalid']);
+        $this->assertSame('posts', $config->defaultType());
+        $this->assertSame('latest', $config->defaultSort());
+    }
+
+    public function test_bluesky_combined_search_forwards_separate_cursors_and_rejects_ambiguous_requests(): void
+    {
+        $gateway = $this->mock(BlueskyGatewayInterface::class);
+        $gateway->shouldReceive('searchPosts')->once()
+            ->with(['q' => 'news', 'limit' => 1, 'cursor' => 'p2', 'sort' => 'latest'])
+            ->andReturn(['posts' => []]);
+        $gateway->shouldReceive('searchActors')->once()
+            ->with(['q' => 'news', 'limit' => 1, 'cursor' => 'a2'])
+            ->andReturn(['actors' => [], 'cursor' => 'a3']);
+        $query = [
+            'q' => 'news', 'type' => 'all', 'limit' => 1, 'sort' => 'latest',
+            'postsCursor' => 'p2', 'actorsCursor' => 'a2',
+        ];
+
+        $this->actingAs(User::factory()->create())->getJson(route('bluesky.search.index', $query))
+            ->assertOk()
+            ->assertJsonPath('data.pagination.posts.hasMore', false)
+            ->assertJsonPath('data.pagination.actors.nextCursor', 'a3');
+
+        $this->getJson(route('bluesky.search.index', [...$query, 'cursor' => 'shared']))
+            ->assertUnprocessable()->assertJsonValidationErrors('cursor');
+    }
 
     public function test_bluesky_search_controller_returns_service_payload(): void
     {

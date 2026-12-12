@@ -1,24 +1,26 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import IntelAdvancedFilters from '@/components/ui/IntelAdvancedFilters.vue';
 import SearchTabLayout from '@/components/ui/search/SearchTabLayout.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useYouTubeComments } from '../composables/useYouTubeComments';
 import {
-    SEARCH_LIMIT,
     SEARCH_TYPES,
     useYouTubeSearch,
 } from '../composables/useYouTubeSearch';
+import type { YouTubePageProps } from '../types';
 import YouTubeSearchResult from './components/YouTubeSearchResult.vue';
 
 const { t } = useI18n();
+const { searchLimits } = usePage<YouTubePageProps>().props;
 const {
     commentsByVideoId,
     resetComments,
     toggleComments,
     toggleReplies,
     loadMoreComments,
-} = useYouTubeComments(t);
+} = useYouTubeComments(t, searchLimits.commentsDefault);
 const {
     form,
     canSearch,
@@ -28,7 +30,7 @@ const {
     error,
     clampLimit,
     runSearch,
-} = useYouTubeSearch(t, resetComments);
+} = useYouTubeSearch(t, resetComments, searchLimits);
 const searchPanelCollapsed = ref(false);
 const showAdvanced = ref(false);
 const searchOrders = ['relevance', 'date', 'viewCount', 'rating', 'title'];
@@ -125,8 +127,8 @@ const advancedSelects = [
                 <input
                     v-model.number="form.limit"
                     type="number"
-                    :min="SEARCH_LIMIT.min"
-                    :max="SEARCH_LIMIT.max"
+                    min="1"
+                    :max="searchLimits.max"
                     class="intel-input"
                     @input="clampLimit"
                     @blur="clampLimit"

@@ -8,9 +8,12 @@ import {
 } from '@/composables/useRepeatQuery';
 import { apiRequest, resolveApiErrorMessage } from '@/lib/api';
 import { videos } from '@/routes/youtube/search';
-import type { YouTubeSearchPayload, YouTubeVideo } from '../types';
+import type {
+    YouTubePageProps,
+    YouTubeSearchPayload,
+    YouTubeVideo,
+} from '../types';
 
-export const SEARCH_LIMIT = { min: 1, max: 10 };
 export const SEARCH_TYPES = ['video', 'channel', 'playlist'] as const;
 
 const repeatTextFields = [
@@ -27,7 +30,11 @@ const repeatTextFields = [
     'videoCaption',
 ] as const;
 
-export function useYouTubeSearch(t: Translate, resetComments: () => void) {
+export function useYouTubeSearch(
+    t: Translate,
+    resetComments: () => void,
+    limits: YouTubePageProps['searchLimits']
+) {
     const form = reactive({
         q: '',
         type: 'video' as YouTubeVideo['type'],
@@ -41,7 +48,7 @@ export function useYouTubeSearch(t: Translate, resetComments: () => void) {
         videoDuration: 'any',
         videoDefinition: 'any',
         videoCaption: 'any',
-        limit: SEARCH_LIMIT.max,
+        limit: limits.default,
     });
     const loading = ref(false);
     const loadingMore = ref(false);
@@ -49,15 +56,13 @@ export function useYouTubeSearch(t: Translate, resetComments: () => void) {
     const result = ref<YouTubeSearchPayload | null>(null);
     const canSearch = computed(() => form.q.trim().length > 0);
     let searchVersion = 0;
+    let submittedFilters: typeof form | null = null;
 
     function clampLimit() {
         const value = Number(form.limit);
         form.limit = Number.isFinite(value)
-            ? Math.min(
-                  SEARCH_LIMIT.max,
-                  Math.max(SEARCH_LIMIT.min, Math.trunc(value))
-              )
-            : SEARCH_LIMIT.max;
+            ? Math.min(limits.max, Math.max(1, Math.trunc(value)))
+            : limits.default;
     }
 
     async function runSearch(append = false) {
@@ -73,17 +78,19 @@ export function useYouTubeSearch(t: Translate, resetComments: () => void) {
         if (append) {
             loadingMore.value = true;
         } else {
+            clampLimit();
             searchVersion += 1;
             loading.value = true;
             loadingMore.value = false;
-            error.value = null;
         }
 
+        error.value = null;
         const version = searchVersion;
-        clampLimit();
+        const filters =
+            append && submittedFilters ? submittedFilters : { ...form };
         const response = await apiRequest<YouTubeSearchPayload>(videos.url(), {
             query: {
-                ...form,
+                ...filters,
                 pageToken: append ? result.value?.pagination.nextPageToken : '',
             },
         });
@@ -110,6 +117,7 @@ export function useYouTubeSearch(t: Translate, resetComments: () => void) {
                 items: [...result.value.items, ...response.data.items],
             };
         } else {
+            submittedFilters = filters;
             result.value = response.data;
             resetComments();
         }

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Bluesky;
 
 use App\Http\Requests\Bluesky\Concerns\ResolvesBlueskyModuleConfig;
 use App\Modules\Bluesky\DTO\Request\BlueskySearchQueryDTO;
+use App\Modules\Bluesky\Support\BlueskyModuleConfig;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,10 +21,12 @@ final class BlueskySearchRequest extends FormRequest
     {
         return [
             'q' => ['required', 'string', 'max:255'],
-            'type' => ['nullable', Rule::in(['all', 'posts', 'actors'])],
+            'type' => ['nullable', Rule::in(BlueskyModuleConfig::SEARCH_TYPES)],
             'limit' => ['nullable', 'integer', 'min:1', 'max:'.$this->blueskyModuleConfig()->searchLimitMax()],
-            'cursor' => ['nullable', 'string', 'max:255'],
-            'sort' => ['nullable', Rule::in(['top', 'latest'])],
+            'cursor' => ['nullable', 'string', 'max:255', 'prohibits:postsCursor,actorsCursor'],
+            'postsCursor' => ['nullable', 'string', 'max:255', 'prohibited_if:type,actors'],
+            'actorsCursor' => ['nullable', 'string', 'max:255', 'prohibited_if:type,posts'],
+            'sort' => ['nullable', Rule::in(BlueskyModuleConfig::SEARCH_SORTS)],
             'language' => ['nullable', 'string', 'max:12'],
             'author' => ['nullable', 'string', 'max:255'],
             'mentions' => ['nullable', 'string', 'max:255'],
@@ -54,6 +57,8 @@ final class BlueskySearchRequest extends FormRequest
             tag: ltrim(strtolower(trim((string) ($validated['tag'] ?? ''))), '#'),
             since: trim((string) ($validated['since'] ?? '')),
             until: trim((string) ($validated['until'] ?? '')),
+            postsCursor: $validated['postsCursor'] ?? null,
+            actorsCursor: $validated['actorsCursor'] ?? null,
         );
     }
 }

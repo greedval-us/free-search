@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { ExternalLink, Tags } from 'lucide-vue-next';
 import { onMounted } from 'vue';
 import AnalyticsControlPanel from '@/components/ui/analytics/AnalyticsControlPanel.vue';
@@ -7,6 +8,7 @@ import MetricCard from '@/components/ui/MetricCard.vue';
 import SectionCard from '@/components/ui/SectionCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useYouTubeAnalytics } from '../composables/useYouTubeAnalytics';
+import type { YouTubePageProps } from '../types';
 import YouTubeAnalyticsDistribution from './analytics/components/YouTubeAnalyticsDistribution.vue';
 import YouTubeAnalyticsEmptyState from './analytics/components/YouTubeAnalyticsEmptyState.vue';
 import YouTubeAnalyticsInsights from './analytics/components/YouTubeAnalyticsInsights.vue';
@@ -14,9 +16,10 @@ import YouTubeAnalyticsLeaders from './analytics/components/YouTubeAnalyticsLead
 import YouTubeAnalyticsTimeline from './analytics/components/YouTubeAnalyticsTimeline.vue';
 
 const { t, locale } = useI18n();
+const { analyticsLimits } = usePage<YouTubePageProps>().props;
+const rangeHint = { days: analyticsLimits.customRangeMaxDays };
 
 const {
-    PERIODS,
     form,
     loading,
     error,
@@ -38,7 +41,7 @@ const {
     videoMetric,
     insightLabel,
     initializeFromRepeatQuery,
-} = useYouTubeAnalytics(t, locale);
+} = useYouTubeAnalytics(t, locale, analyticsLimits);
 
 onMounted(() => {
     initializeFromRepeatQuery();
@@ -116,13 +119,13 @@ onMounted(() => {
                         t('youtube.analytics.period')
                     }}</span>
                     <div
-                        class="grid h-10 grid-cols-3 gap-1 rounded-md border border-input bg-background p-1"
+                        class="flex min-h-10 flex-wrap gap-1 rounded-md border border-input bg-background p-1"
                     >
                         <button
-                            v-for="period in PERIODS"
+                            v-for="period in analyticsLimits.periodDays"
                             :key="period"
                             type="button"
-                            class="cursor-pointer rounded-md px-2 text-xs transition"
+                            class="flex-1 cursor-pointer rounded-md px-2 text-xs transition"
                             :class="
                                 form.periodDays === period &&
                                 !form.dateFrom &&
@@ -174,7 +177,7 @@ onMounted(() => {
             <p class="intel-inline-note">
                 {{
                     form.mode === 'channel'
-                        ? t('youtube.analytics.periodHint')
+                        ? t('youtube.analytics.periodHint', rangeHint)
                         : t('youtube.analytics.videoIdHint')
                 }}
             </p>
@@ -187,7 +190,7 @@ onMounted(() => {
                 v-else-if="customPeriodTooLong"
                 class="text-sm break-words text-destructive"
             >
-                {{ t('youtube.analytics.customPeriodTooLong') }}
+                {{ t('youtube.analytics.customPeriodTooLong', rangeHint) }}
             </p>
         </template>
     </AnalyticsControlPanel>

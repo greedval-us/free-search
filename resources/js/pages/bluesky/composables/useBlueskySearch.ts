@@ -11,6 +11,7 @@ import type {
     BlueskyActorListPayload,
     BlueskyInteractionPayload,
     BlueskyInteractionState,
+    BlueskyPageProps,
     BlueskyPostListPayload,
     BlueskySearchForm,
     BlueskySearchPayload,
@@ -20,22 +21,19 @@ import type {
 } from '../types';
 import {
     BlueskyPostEngagementKind as PostEngagementKind,
-    BlueskySearchSort as SearchSort,
     BlueskySearchType as SearchType,
 } from '../types';
 
 type TranslateFn = (key: string) => string;
 
-const LIMIT_MIN = 1;
-const LIMIT_MAX = 25;
-const DEFAULT_LIMIT = 10;
-
-const createSearchForm = (): BlueskySearchForm => ({
+const createSearchForm = ({
+    searchLimits,
+    searchDefaults,
+}: BlueskyPageProps): BlueskySearchForm => ({
     q: '',
-    type: SearchType.Posts,
-    limit: DEFAULT_LIMIT,
-    cursor: '',
-    sort: SearchSort.Latest,
+    type: searchDefaults.type,
+    limit: searchLimits.default,
+    sort: searchDefaults.sort,
     language: '',
     author: '',
     mentions: '',
@@ -114,8 +112,15 @@ const ensureStateInMap = <TState>(
     return store.value[key];
 };
 
-export const useBlueskySearch = (t: TranslateFn, locale: { value: string }) => {
-    const form = ref<BlueskySearchForm>(createSearchForm());
+export const useBlueskySearch = (
+    t: TranslateFn,
+    locale: { value: string },
+    props: BlueskyPageProps
+) => {
+    const { searchLimits: limits } = props;
+    const form = ref(createSearchForm(props));
+    let submittedFilters: BlueskySearchForm | null = null;
+    let searchVersion = 0;
     const loading = ref(false);
     const loadingMore = ref(false);
     const error = ref<string | null>(null);
@@ -133,78 +138,68 @@ export const useBlueskySearch = (t: TranslateFn, locale: { value: string }) => {
             (result.value?.posts.length ?? 0) +
             (result.value?.actors.length ?? 0)
     );
-    const hasMore = computed(() => {
+    const nextPage = computed(() => {
         if (!result.value) {
-            return false;
+            return null;
         }
 
-        if (form.value.type === SearchType.Posts) {
-            return result.value.pagination.posts.hasMore;
+        const { meta, pagination } = result.value;
+        const { posts, actors } = pagination;
+        const postsCursor = posts.hasMore ? posts.nextCursor : null;
+        const actorsCursor = actors.hasMore ? actors.nextCursor : null;
+
+        if (meta.type === SearchType.All) {
+            return postsCursor || actorsCursor
+                ? { postsCursor, actorsCursor }
+                : null;
         }
 
-        if (form.value.type === SearchType.Actors) {
-            return result.value.pagination.actors.hasMore;
-        }
+        const cursor =
+            meta.type === SearchType.Posts ? postsCursor : actorsCursor;
 
-        return (
-            result.value.pagination.posts.hasMore ||
-            result.value.pagination.actors.hasMore
-        );
+        return cursor ? { cursor } : null;
     });
+    const hasMore = computed(() => nextPage.value !== null);
 
     const clampLimit = () => {
         const value = Number(form.value.limit);
         form.value.limit = Number.isFinite(value)
-            ? Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.trunc(value)))
-            : DEFAULT_LIMIT;
-    };
-
-    const nextCursor = () => {
-        if (!result.value) {
-            return '';
-        }
-
-        if (form.value.type === SearchType.Posts) {
-            return result.value.pagination.posts.nextCursor ?? '';
-        }
-
-        if (form.value.type === SearchType.Actors) {
-            return result.value.pagination.actors.nextCursor ?? '';
-        }
-
-        return (
-            result.value.pagination.posts.nextCursor ??
-            result.value.pagination.actors.nextCursor ??
-            ''
-        );
+            ? Math.min(limits.max, Math.max(1, Math.trunc(value)))
+            : limits.default;
     };
 
     const runSearch = async (append = false) => {
-        if (append) {
-            loadingMore.value = true;
-        } else {
-            loading.value = true;
-            error.value = null;
-            form.value.cursor = '';
+        if (append && (loading.value || loadingMore.value || !hasMore.value)) {
+            return;
         }
+
+        if (!append) {
+            clampLimit();
+        }
+
+        const filters = append ? submittedFilters : { ...form.value };
+
+        if (!filters) {
+            return;
+        }
+
+        const version = ++searchVersion;
+        loadingMore.value = append;
+        loading.value = !append;
+        error.value = null;
 
         const response = await apiRequest<BlueskySearchPayload>(search.url(), {
             query: {
-                q: form.value.q,
-                type: form.value.type,
-                limit: form.value.limit,
-                cursor: append ? nextCursor() || undefined : undefined,
-                sort: form.value.sort,
-                language: form.value.language || undefined,
-                author: form.value.author || undefined,
-                mentions: form.value.mentions || undefined,
-                domain: form.value.domain || undefined,
-                url: form.value.url || undefined,
-                tag: form.value.tag || undefined,
-                since: form.value.since || undefined,
-                until: form.value.until || undefined,
+                ...Object.fromEntries(
+                    Object.entries(filters).filter(([, value]) => value !== '')
+                ),
+                ...(append ? nextPage.value : {}),
             },
         });
+
+        if (version !== searchVersion) {
+            return;
+        }
 
         loading.value = false;
         loadingMore.value = false;
@@ -228,6 +223,7 @@ export const useBlueskySearch = (t: TranslateFn, locale: { value: string }) => {
             return;
         }
 
+        submittedFilters = filters;
         result.value = response.data;
     };
 
@@ -280,7 +276,7 @@ export const useBlueskySearch = (t: TranslateFn, locale: { value: string }) => {
             {
                 query: {
                     uri: post.uri,
-                    limit: form.value.limit,
+                    limit: result.value?.meta.limit ?? limits.default,
                     cursor: append
                         ? (state.nextCursor ?? undefined)
                         : undefined,
@@ -428,7 +424,7 @@ export const useBlueskySearch = (t: TranslateFn, locale: { value: string }) => {
             const response = await apiRequest<TPayload>(options.endpoint(), {
                 query: {
                     actor: actor.did || actor.handle,
-                    limit: form.value.limit,
+                    limit: result.value?.meta.limit ?? limits.default,
                     cursor: append
                         ? (options.getNextCursor(state) ?? undefined)
                         : undefined,
@@ -586,7 +582,7 @@ export const useBlueskySearch = (t: TranslateFn, locale: { value: string }) => {
     const toggleActorFollows = actorFollowsHandler.toggle;
 
     return {
-        limitMax: LIMIT_MAX,
+        limitMax: limits.max,
         form,
         loading,
         loadingMore,

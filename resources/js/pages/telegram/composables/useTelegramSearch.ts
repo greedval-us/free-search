@@ -6,21 +6,22 @@ import type {
     CommentState,
     SearchItem,
     SearchResponse,
+    TelegramPageProps,
 } from '../types';
 
 type TranslateFn = (key: string) => string;
 
-const LIMIT_MIN = 1;
-const LIMIT_MAX = 50;
-
-export const useTelegramSearch = (t: TranslateFn) => {
+export const useTelegramSearch = (
+    t: TranslateFn,
+    limits: TelegramPageProps['searchLimits']
+) => {
     const form = reactive({
         chatUsername: '',
         q: '',
         fromUsername: '',
         dateFrom: '',
         dateTo: '',
-        limit: 20,
+        limit: limits.default,
     });
 
     const loading = ref(false);
@@ -41,16 +42,9 @@ export const useTelegramSearch = (t: TranslateFn) => {
     const clampLimit = () => {
         const value = Number(form.limit);
 
-        if (!Number.isFinite(value)) {
-            form.limit = 20;
-
-            return;
-        }
-
-        form.limit = Math.min(
-            LIMIT_MAX,
-            Math.max(LIMIT_MIN, Math.trunc(value))
-        );
+        form.limit = Number.isFinite(value)
+            ? Math.min(limits.max, Math.max(1, Math.trunc(value)))
+            : limits.default;
     };
 
     const getMediaUrl = (postId: number) => {
@@ -79,6 +73,10 @@ export const useTelegramSearch = (t: TranslateFn) => {
             return;
         }
 
+        if (!append) {
+            clampLimit();
+        }
+
         const filters = append
             ? submittedFilters
             : {
@@ -87,7 +85,7 @@ export const useTelegramSearch = (t: TranslateFn) => {
                   fromUsername: form.fromUsername.trim(),
                   dateFrom: form.dateFrom,
                   dateTo: form.dateTo,
-                  limit: Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, form.limit)),
+                  limit: form.limit,
               };
 
         if (!filters?.chatUsername) {
@@ -257,7 +255,7 @@ export const useTelegramSearch = (t: TranslateFn) => {
                             chatUsername,
                             postId,
                             offsetId: append ? (state.nextOffsetId ?? 0) : 0,
-                            limit: 20,
+                            limit: limits.commentsDefault,
                         },
                     }).url,
                     { method: 'GET' }
@@ -344,7 +342,6 @@ export const useTelegramSearch = (t: TranslateFn) => {
     };
 
     return {
-        LIMIT_MAX,
         form,
         loading,
         loadingMore,

@@ -4,12 +4,21 @@ use App\Http\Controllers\Bluesky\BlueskyAnalyticsController;
 use App\Http\Controllers\Bluesky\BlueskyAnalyticsReportsController;
 use App\Http\Controllers\Bluesky\BlueskyParserController;
 use App\Http\Controllers\Bluesky\BlueskySearchController;
+use App\Modules\Bluesky\Support\BlueskyModuleConfig;
 use App\Support\Http\RouteThrottle;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
-Route::inertia('bluesky', 'Bluesky')
-    ->middleware('feature.access')
-    ->name('bluesky');
+Route::get('bluesky', static fn (BlueskyModuleConfig $config) => Inertia::render('Bluesky', [
+    'searchLimits' => [
+        'default' => $config->searchLimitDefault(),
+        'max' => $config->searchLimitMax(),
+    ],
+    'searchDefaults' => [
+        'type' => $config->defaultType(),
+        'sort' => $config->defaultSort(),
+    ],
+]))->middleware('feature.access')->name('bluesky');
 
 Route::prefix('bluesky')->name('bluesky.')->group(function (): void {
     Route::prefix('analytics')->name('analytics.')->group(function (): void {

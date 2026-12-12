@@ -14,6 +14,8 @@ final class YouTubeModuleConfig
 
     private const DEFAULT_SEARCH_LIMIT = 10;
 
+    private const MAX_SEARCH_LIMIT = 50;
+
     /**
      * @param  array<string, mixed>  $config
      */
@@ -40,18 +42,18 @@ final class YouTubeModuleConfig
             $config['parser_comments_limit_default'] ?? null,
             self::DEFAULT_PARSER_COMMENTS_LIMIT,
         ));
-        $parserMaxLimit = max($parserDefaultLimit, self::intValue(
+        $parserMaxLimit = max(1, min(self::MAX_PARSER_COMMENTS_LIMIT, self::intValue(
             $config['parser_comments_limit_max'] ?? null,
             self::MAX_PARSER_COMMENTS_LIMIT,
-        ));
+        )));
         $searchDefaultLimit = max(1, self::intValue(
             $config['search_limit_default'] ?? null,
             self::DEFAULT_SEARCH_LIMIT,
         ));
-        $searchMaxLimit = max($searchDefaultLimit, self::intValue(
+        $searchMaxLimit = max(1, min(self::MAX_SEARCH_LIMIT, self::intValue(
             $config['search_limit_max'] ?? null,
             self::DEFAULT_SEARCH_LIMIT,
-        ));
+        )));
 
         return new self(
             timezone: trim($timezone) !== '' ? $timezone : 'UTC',
@@ -61,9 +63,9 @@ final class YouTubeModuleConfig
                 $config['analytics_custom_range_max_days'] ?? null,
                 self::DEFAULT_ANALYTICS_RANGE_DAYS,
             )),
-            parserCommentsLimitDefault: $parserDefaultLimit,
+            parserCommentsLimitDefault: min($parserDefaultLimit, $parserMaxLimit),
             parserCommentsLimitMax: $parserMaxLimit,
-            searchLimitDefault: $searchDefaultLimit,
+            searchLimitDefault: min($searchDefaultLimit, $searchMaxLimit),
             searchLimitMax: $searchMaxLimit,
         );
     }

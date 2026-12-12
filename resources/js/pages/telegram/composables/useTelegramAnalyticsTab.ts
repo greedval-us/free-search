@@ -348,8 +348,13 @@ export const useTelegramAnalyticsTab = () => {
                 value: `${audience.value.topAuthorShare}%`,
             },
             {
-                label: t('telegram.analytics.stats.top5AuthorsShare'),
-                value: `${audience.value.top5AuthorsShare}%`,
+                label:
+                    audience.value.topAuthorsLimit !== undefined
+                        ? t('telegram.analytics.stats.topAuthorsShare', {
+                              count: audience.value.topAuthorsLimit,
+                          })
+                        : t('telegram.analytics.stats.legacyTopAuthorsShare'),
+                value: `${audience.value.topAuthorsShare ?? audience.value.top5AuthorsShare}%`,
             },
             {
                 label: t('telegram.analytics.stats.concentrationIndex'),

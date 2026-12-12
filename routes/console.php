@@ -13,7 +13,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command(SendSubscriptionExpiryNotifications::class)->dailyAt('09:00');
+Schedule::command(SendSubscriptionExpiryNotifications::class)->dailyAt(config('notifications.subscription_expiry_time'));
 Schedule::command(RecoverParserRuns::class)->everyMinute()->withoutOverlapping(
     app(ParserRunConfig::class)->recoveryMutexMinutes(),
 );

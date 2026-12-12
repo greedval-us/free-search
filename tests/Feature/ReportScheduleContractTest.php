@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -81,6 +82,34 @@ class ReportScheduleContractTest extends TestCase
         $this->assertFalse($schedule->fresh()->enabled);
         $this->assertSame($nextRun, $schedule->fresh()->next_run_at->toIso8601String());
         Queue::assertCount(1);
+    }
+
+    #[DataProvider('modules')]
+    public function test_manual_dispatch_waits_for_commit_and_skips_another_users_backlog(string $serviceName, string $modelName, string $config, array $targets): void
+    {
+        config()->set($config.'.queue.connection', 'database');
+        config()->set($config.'.dispatch_batch', 1);
+        Queue::fake();
+        $service = app('App\\Modules\\'.$serviceName);
+        $data = $targets + ['name' => 'Manual', 'interval' => '1', 'send_time' => '09:00', 'timezone' => 'UTC'];
+        $other = User::factory()->create();
+        $older = $service->create($other, $data);
+        $service->runNow($other, $older->id);
+        $this->travel(config($config.'.lease_seconds') + 1)->seconds();
+        $this->assertTrue($older->reports()->sole()->lease_until->isPast());
+
+        $user = User::factory()->create();
+        $current = $service->create($user, $data);
+        DB::transaction(function () use ($service, $user, $current): void {
+            $service->runNow($user, $current->id);
+            Queue::assertCount(1);
+            $this->assertNull($current->reports()->sole()->lease_token);
+        });
+
+        $service->runNow($user, $current->id);
+        Queue::assertCount(2);
+        $this->assertTrue($current->reports()->sole()->lease_until->isFuture());
+        $this->assertTrue($older->reports()->sole()->lease_until->isPast());
     }
 
     #[DataProvider('modules')]

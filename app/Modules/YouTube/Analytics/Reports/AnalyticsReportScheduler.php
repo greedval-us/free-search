@@ -49,24 +49,37 @@ final readonly class AnalyticsReportScheduler
         return $dispatched;
     }
 
-    public function createOccurrence(YouTubeAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): void
+    /** @return list<int> IDs of newly created reports */
+    public function createOccurrence(YouTubeAnalyticsSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): array
     {
+        $reportIds = [];
         $range = $this->period->range($schedule, $scheduledFor);
         foreach ($schedule->channels as $channel) {
-            YouTubeAnalyticsReport::query()->firstOrCreate([
+            $report = YouTubeAnalyticsReport::query()->firstOrCreate([
                 'schedule_id' => $schedule->id, 'channel_input' => $channel, 'scheduled_for' => $scheduledFor,
             ], ['user_id' => $schedule->user_id, ...$range, 'status' => YouTubeAnalyticsReport::PENDING,
                 'is_manual' => $manual, 'available_at' => now()]);
+            if ($report->wasRecentlyCreated) {
+                $reportIds[] = $report->id;
+            }
         }
+
+        return $reportIds;
     }
 
-    public function dispatch(): int
+    /** @param  list<int>|null  $reportIds  Null selects the next scheduled batch. */
+    public function dispatch(?array $reportIds = null): int
     {
         $this->config->ensureQueue();
-        $reports = YouTubeAnalyticsReport::query()->whereIn('status', [YouTubeAnalyticsReport::PENDING, YouTubeAnalyticsReport::PROCESSING])
-            ->availableForDispatch()->orderBy('id')->limit($this->config->integer('dispatch_batch'))->get();
+        $query = YouTubeAnalyticsReport::query()->whereIn('status', [YouTubeAnalyticsReport::PENDING, YouTubeAnalyticsReport::PROCESSING])
+            ->availableForDispatch()->orderBy('id');
+        if ($reportIds === null) {
+            $query->limit($this->config->integer('dispatch_batch'));
+        } else {
+            $query->whereKey($reportIds);
+        }
         $count = 0;
-        foreach ($reports as $report) {
+        foreach ($query->get() as $report) {
             // Keep queued jobs valid across long backlogs. Only a crashed processing worker is fenced.
             $token = $report->status === YouTubeAnalyticsReport::PENDING && $report->lease_token !== null
                 ? $report->lease_token : (string) Str::uuid();

@@ -14,6 +14,7 @@ import type {
     MastodonAccountFollowersPayload,
     MastodonAccountStatusesPayload,
     MastodonHashtagDetailsState,
+    MastodonPageProps,
     MastodonSearchForm,
     MastodonSearchPayload,
     MastodonStatusContextPayload,
@@ -23,14 +24,13 @@ import type {
 
 type TranslateFn = (key: string) => string;
 
-const LIMIT_MIN = 1;
-const LIMIT_MAX = 20;
-const DEFAULT_LIMIT = 10;
-
-const createSearchForm = (): MastodonSearchForm => ({
+const createSearchForm = ({
+    searchLimits,
+    searchDefaults,
+}: MastodonPageProps): MastodonSearchForm => ({
     q: '',
-    type: 'statuses',
-    limit: DEFAULT_LIMIT,
+    type: searchDefaults.type,
+    limit: searchLimits.default,
     resolve: false,
     author: '',
     dateFrom: '',
@@ -111,9 +111,11 @@ const mergeUniqueById = <T extends { id: string }>(
 
 export const useMastodonSearch = (
     t: TranslateFn,
-    locale: { value: string }
+    locale: { value: string },
+    props: MastodonPageProps
 ) => {
-    const form = ref<MastodonSearchForm>(createSearchForm());
+    const { searchLimits } = props;
+    const form = ref(createSearchForm(props));
     const loading = ref(false);
     const loadingMore = ref(false);
     const error = ref<string | null>(null);
@@ -143,8 +145,8 @@ export const useMastodonSearch = (
     const clampLimit = () => {
         const value = Number(form.value.limit);
         form.value.limit = Number.isFinite(value)
-            ? Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.trunc(value)))
-            : DEFAULT_LIMIT;
+            ? Math.min(searchLimits.max, Math.max(1, Math.trunc(value)))
+            : searchLimits.default;
     };
 
     const { formatDate } = useLocaleFormatters(locale);
@@ -175,6 +177,8 @@ export const useMastodonSearch = (
     };
 
     const runSearch = async (append = false) => {
+        clampLimit();
+
         if (append) {
             loadingMore.value = true;
         } else {
@@ -478,7 +482,7 @@ export const useMastodonSearch = (
     };
 
     return {
-        limitMax: LIMIT_MAX,
+        limitMax: searchLimits.max,
         form,
         loading,
         loadingMore,

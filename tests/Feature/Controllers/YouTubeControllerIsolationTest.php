@@ -14,7 +14,9 @@ use App\Modules\YouTube\DTO\Result\YouTubeParserRunStatusDTO;
 use App\Modules\YouTube\DTO\Result\YouTubeSearchResultDTO;
 use App\Modules\YouTube\Parser\Contracts\YouTubeParserApplicationServiceInterface;
 use App\Modules\YouTube\Search\Contracts\YouTubeSearchApplicationServiceInterface;
+use App\Modules\YouTube\Support\YouTubeModuleConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Mockery;
 use Tests\Feature\Controllers\Concerns\CreatesPaidUser;
 use Tests\Feature\Controllers\Concerns\MocksYouTubeServices;
@@ -25,6 +27,32 @@ class YouTubeControllerIsolationTest extends TestCase
     use CreatesPaidUser;
     use MocksYouTubeServices;
     use RefreshDatabase;
+
+    public function test_youtube_page_and_validation_use_the_same_limits(): void
+    {
+        config()->set('osint.youtube', [
+            'search_limit_default' => 10, 'search_limit_max' => 4,
+            'parser_comments_limit_default' => 20, 'parser_comments_limit_max' => 6,
+            'analytics_period_days' => [2, 4, 6], 'analytics_default_period_days' => 4,
+            'analytics_custom_range_max_days' => 9,
+        ]);
+        app()->forgetInstance(YouTubeModuleConfig::class);
+
+        $this->actingAs($this->paidUser())->get(route('youtube'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('YouTube')
+                ->where('searchLimits.default', 4)
+                ->where('searchLimits.max', 4)
+                ->where('searchLimits.commentsDefault', 6)
+                ->where('analyticsLimits.periodDays', [2, 4, 6])
+                ->where('analyticsLimits.defaultPeriodDays', 4)
+                ->where('analyticsLimits.customRangeMaxDays', 9));
+
+        $this->getJson(route('youtube.search.videos', ['q' => 'example', 'limit' => 5]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
+        $this->getJson(route('youtube.search.comments-preview', ['videoId' => 'pilot-video', 'limit' => 7]))
+            ->assertUnprocessable()->assertJsonValidationErrors('limit');
+    }
 
     public function test_youtube_search_controller_returns_service_payload(): void
     {

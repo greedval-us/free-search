@@ -28,6 +28,10 @@ Frontend: `resources/js/pages/Telegram.vue`, `pages/telegram/tabs/*`, composable
 
 Обязательны `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` и хотя бы одна valid session. `MADELINEPROTO_SESSION_PATH`, `MADELINEPROTO_LOG_PATH` и `OSINT_TELEGRAM_*` управляют storage/limits/analytics. Session pool автоматически round-robin распределяет requests по `session*.madeline`. См. [Telegram sessions](../operations/telegram-session.md).
 
+Размер страницы сообщений задают `OSINT_TELEGRAM_MESSAGES_LIMIT_DEFAULT` и `OSINT_TELEGRAM_MESSAGES_LIMIT_MAX` (20 и 100). Для комментариев действуют `OSINT_TELEGRAM_COMMENTS_LIMIT_DEFAULT` и `OSINT_TELEGRAM_COMMENTS_LIMIT_MAX` (20 и 50). Сервер ограничивает максимум диапазоном 1–100 и уменьшает значение по умолчанию до этого максимума. Форма и повтор сохранённого поиска используют те же лимиты через Inertia `searchLimits`.
+
+В аналитике `OSINT_TELEGRAM_ANALYTICS_AUDIENCE_TOP_AUTHORS_SHARE_LIMIT` задаёт число ведущих авторов для расчёта доли сообщений. Новые отчёты сохраняют это число в `summary.audience.topAuthorsLimit` и долю в `topAuthorsShare`. Поле `top5AuthorsShare` всегда содержит долю пяти ведущих авторов. Старые отчёты сохраняют исходный процент с общей подписью, поскольку в них не записано число авторов для расчёта.
+
 ## Beta limitations
 
 Аналитика обходит выдачу `messages.search` по ID сообщений до пустой успешной страницы или нижней границы периода. Флаг `inexact` и приблизительный `count` могут сохраняться на последней пустой странице; сами по себе они не означают ошибку запроса. Аналитика описывает полученную поисковую выборку, которая может отличаться от истории канала. Реальный сбой загрузки, зацикливание курсора и достижение лимита страниц по-прежнему прерывают расчёт. Такое завершение поиска соответствует [официальному Telegram Desktop](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/api/api_messages_search.cpp#L183-L210).

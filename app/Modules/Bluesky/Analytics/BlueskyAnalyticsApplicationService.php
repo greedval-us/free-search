@@ -144,6 +144,7 @@ final class BlueskyAnalyticsApplicationService implements BlueskyAnalyticsApplic
     ): array {
         $posts = [];
         $cursor = null;
+        $seenCursors = [];
         $pagesLoaded = 0;
 
         for ($page = 0; $page < $pages; $page++) {
@@ -161,17 +162,15 @@ final class BlueskyAnalyticsApplicationService implements BlueskyAnalyticsApplic
                     ->contains(strtolower($tag)))
                 ->values();
 
-            if ($items->isEmpty()) {
-                break;
-            }
-
+            // Local hashtag filtering can remove a whole page while later pages still match.
             $posts = [...$posts, ...$items->all()];
             $pagesLoaded++;
             $cursor = $this->normalizedCursor($payload['cursor'] ?? null);
 
-            if ($cursor === null) {
+            if ($cursor === null || isset($seenCursors[$cursor])) {
                 break;
             }
+            $seenCursors[$cursor] = true;
         }
 
         return [$this->filterPostsByDate($posts, $dateFrom, $dateTo), $pagesLoaded];

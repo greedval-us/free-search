@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Modules\YouTube\Core\Contracts\YouTubeGatewayInterface;
 use App\Modules\YouTube\Parser\YouTubeParserRunStore;
+use App\Modules\YouTube\Support\YouTubeModuleConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,6 +15,26 @@ class YouTubeParserReliabilityTest extends TestCase
 {
     use CreatesPaidUser;
     use RefreshDatabase;
+
+    public function test_threads_and_replies_both_obey_the_configured_page_maximum(): void
+    {
+        Storage::fake('private');
+        config()->set('osint.parser_runs.queue.enabled', false);
+        config()->set('osint.youtube.parser_comments_limit_max', 6);
+        app()->forgetInstance(YouTubeModuleConfig::class);
+        $user = $this->paidUser();
+        $this->mock(YouTubeGatewayInterface::class, function ($mock): void {
+            $mock->shouldReceive('commentThreads')->once()->with(['videoId' => 'pilot-video', 'maxResults' => 6])
+                ->andReturn(['items' => [$this->thread('thread-1', 'comment-1', 1)]]);
+            $mock->shouldReceive('comments')->once()->with(['parentId' => 'comment-1', 'maxResults' => 6])
+                ->andReturn(['items' => [$this->reply('reply-1')]]);
+        });
+        $run = app(YouTubeParserRunStore::class)->create($user->id, ['videoId' => 'pilot-video']);
+        $statusUrl = route('youtube.parser.status', ['runId' => $run['runId']]);
+        $this->actingAs($user)->getJson($statusUrl)->assertOk()->assertJsonPath('processedComments', 1);
+        $this->travel(3)->seconds();
+        $this->getJson($statusUrl)->assertOk()->assertJsonPath('processedReplies', 1);
+    }
 
     public function test_all_comment_and_reply_pages_survive_checkpoints_without_duplicates(): void
     {

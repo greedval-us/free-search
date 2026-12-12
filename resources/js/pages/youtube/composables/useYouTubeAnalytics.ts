@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import type { Translate } from '@/composables/useI18n';
 import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
 import {
     getRepeatQueryParams,
@@ -8,12 +9,13 @@ import {
 } from '@/composables/useRepeatQuery';
 import { apiRequest, resolveApiErrorMessage } from '@/lib/api';
 import { report, summary } from '@/routes/youtube/analytics';
-import type { YouTubeAnalyticsPayload, YouTubeVideo } from '../types';
-
-type TranslateFn = (key: string) => string;
+import type {
+    YouTubeAnalyticsPayload,
+    YouTubePageProps,
+    YouTubeVideo,
+} from '../types';
 
 type AnalyticsMode = 'video' | 'channel';
-type PeriodDays = 1 | 3 | 7;
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -30,7 +32,8 @@ const parseDateInput = (value: string): Date | null => {
         return null;
     }
 
-    const date = new Date(`${value}T00:00:00`);
+    // A calendar day may be shorter than 24 hours in the browser's timezone.
+    const date = new Date(`${value}T00:00:00Z`);
 
     return Number.isNaN(date.getTime()) ? null : date;
 };
@@ -47,16 +50,17 @@ const diffDaysInclusive = (from: string, to: string): number | null => {
 };
 
 export const useYouTubeAnalytics = (
-    t: TranslateFn,
-    locale: { value: string }
+    t: Translate,
+    locale: { value: string },
+    limits: YouTubePageProps['analyticsLimits']
 ) => {
-    const PERIODS: readonly PeriodDays[] = [1, 3, 7];
+    const maxOffset = (limits.customRangeMaxDays - 1) * DAY_IN_MS;
 
     const form = ref({
         mode: 'channel' as AnalyticsMode,
         videoId: '',
         channelId: '',
-        periodDays: 7 as PeriodDays,
+        periodDays: limits.defaultPeriodDays,
         dateFrom: '',
         dateTo: '',
     });
@@ -86,7 +90,7 @@ export const useYouTubeAnalytics = (
 
         const days = diffDaysInclusive(form.value.dateFrom, form.value.dateTo);
 
-        return days !== null && days > 7;
+        return days !== null && days > limits.customRangeMaxDays;
     });
 
     const dateLimits = computed(() => {
@@ -110,21 +114,23 @@ export const useYouTubeAnalytics = (
         let toMax: string | null = todayStr;
 
         if (toDate) {
-            const minFrom = new Date(toDate.getTime() - 6 * DAY_IN_MS);
-            fromMin = formatDateInput(minFrom);
-            fromMax = formatDateInput(toDate);
+            const minFrom = new Date(toDate.getTime() - maxOffset);
+            fromMin = minFrom.toISOString().slice(0, 10);
+            fromMax = form.value.dateTo;
         }
 
         if (fromDate) {
-            const maxTo = new Date(fromDate.getTime() + 6 * DAY_IN_MS);
-            toMin = formatDateInput(fromDate);
-            toMax = formatDateInput(maxTo > today ? today : maxTo);
+            const maxTo = new Date(fromDate.getTime() + maxOffset)
+                .toISOString()
+                .slice(0, 10);
+            toMin = form.value.dateFrom;
+            toMax = maxTo > todayStr ? todayStr : maxTo;
         }
 
         return { fromMin, fromMax, toMin, toMax };
     });
 
-    const applyPreset = (days: PeriodDays) => {
+    const applyPreset = (days: number) => {
         form.value.periodDays = days;
         form.value.dateFrom = '';
         form.value.dateTo = '';
@@ -132,7 +138,9 @@ export const useYouTubeAnalytics = (
 
     const runAnalytics = async () => {
         if (customPeriodTooLong.value) {
-            error.value = t('youtube.analytics.customPeriodTooLong');
+            error.value = t('youtube.analytics.customPeriodTooLong', {
+                days: limits.customRangeMaxDays,
+            });
 
             return;
         }
@@ -294,7 +302,7 @@ export const useYouTubeAnalytics = (
             form.value.channelId = channelId;
         }
 
-        if (periodDays === 1 || periodDays === 3 || periodDays === 7) {
+        if (periodDays !== null && limits.periodDays.includes(periodDays)) {
             form.value.periodDays = periodDays;
         }
 
@@ -320,7 +328,6 @@ export const useYouTubeAnalytics = (
     };
 
     return {
-        PERIODS,
         form,
         loading,
         error,

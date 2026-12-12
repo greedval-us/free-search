@@ -67,9 +67,11 @@ final readonly class AnalyticsReportScheduleService
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             $this->ensureAccess($locked);
             $schedule = YouTubeAnalyticsSchedule::query()->forUser($locked->id)->lockForUpdate()->findOrFail($id);
-            $this->scheduler->createOccurrence($schedule, CarbonImmutable::now()->startOfSecond()->utc(), true);
+            $reportIds = $this->scheduler->createOccurrence($schedule, CarbonImmutable::now()->startOfSecond()->utc(), true);
+            if ($reportIds !== []) {
+                DB::afterCommit(fn () => $this->scheduler->dispatch($reportIds));
+            }
         });
-        $this->scheduler->dispatch();
     }
 
     public function destroy(User $user, int $id): void

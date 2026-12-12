@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { Tags } from 'lucide-vue-next';
 import { computed, onMounted } from 'vue';
 import AnalyticsActionEmptyState from '@/components/ui/analytics/AnalyticsActionEmptyState.vue';
@@ -17,8 +18,10 @@ import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
 import BlueskyActorProfileCard from '../components/BlueskyActorProfileCard.vue';
 import BlueskyCompactPostCard from '../components/BlueskyCompactPostCard.vue';
 import { useBlueskyAnalytics } from '../composables/useBlueskyAnalytics';
+import type { BlueskyPageProps } from '../types';
 
 const { t, locale } = useI18n();
+const page = usePage<BlueskyPageProps>();
 
 const {
     limitMax,
@@ -38,7 +41,7 @@ const {
     openReport,
     downloadReport,
     initializeFromRepeatQuery,
-} = useBlueskyAnalytics(t, locale);
+} = useBlueskyAnalytics(t, locale, page.props.searchLimits);
 
 onMounted(() => {
     initializeFromRepeatQuery();

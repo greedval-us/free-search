@@ -4,12 +4,18 @@ use App\Http\Controllers\Mastodon\MastodonAnalyticsController;
 use App\Http\Controllers\Mastodon\MastodonAnalyticsReportsController;
 use App\Http\Controllers\Mastodon\MastodonParserController;
 use App\Http\Controllers\Mastodon\MastodonSearchController;
+use App\Modules\Mastodon\Support\MastodonModuleConfig;
 use App\Support\Http\RouteThrottle;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
-Route::inertia('mastodon', 'Mastodon')
-    ->middleware('feature.access')
-    ->name('mastodon');
+Route::get('mastodon', static fn (MastodonModuleConfig $config) => Inertia::render('Mastodon', [
+    'searchLimits' => [
+        'default' => $config->searchLimitDefault(),
+        'max' => $config->searchLimitMax(),
+    ],
+    'searchDefaults' => ['type' => $config->defaultType()],
+]))->middleware('feature.access')->name('mastodon');
 
 Route::prefix('mastodon')->name('mastodon.')->group(function (): void {
     Route::prefix('analytics')->name('analytics.')->group(function (): void {

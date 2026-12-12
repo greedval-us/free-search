@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { onMounted } from 'vue';
 import IntelAdvancedFilters from '@/components/ui/IntelAdvancedFilters.vue';
 import SearchTabLayout from '@/components/ui/search/SearchTabLayout.vue';
@@ -11,8 +12,10 @@ import {
 } from '@/composables/useRepeatQuery';
 import MastodonSearchResults from '../components/MastodonSearchResults.vue';
 import { useMastodonSearch } from '../composables/useMastodonSearch';
+import type { MastodonPageProps } from '../types';
 
 const { t, locale } = useI18n();
+const page = usePage<MastodonPageProps>();
 
 const {
     limitMax,
@@ -39,7 +42,7 @@ const {
     loadMoreAccountFollowers,
     toggleHashtagStatuses,
     loadMoreHashtagStatuses,
-} = useMastodonSearch(t, locale);
+} = useMastodonSearch(t, locale, page.props);
 
 const readRepeatBoolean = (value: string): boolean | null => {
     if (value === '1' || value === 'true') {

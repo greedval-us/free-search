@@ -50,27 +50,40 @@ final readonly class ReportScheduler
         return $dispatched;
     }
 
-    public function createOccurrence(SiteIntelReportSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): void
+    /** @return list<int> IDs of newly created reports */
+    public function createOccurrence(SiteIntelReportSchedule $schedule, CarbonImmutable $scheduledFor, bool $manual = false): array
     {
+        $reportIds = [];
         $range = $this->period->range($schedule, $scheduledFor);
         foreach ($schedule->targets as $target) {
-            SiteIntelScheduledReport::query()->firstOrCreate([
+            $report = SiteIntelScheduledReport::query()->firstOrCreate([
                 'schedule_id' => $schedule->id, 'target_url' => $target, 'scheduled_for' => $scheduledFor,
             ], ['user_id' => $schedule->user_id, ...$range, 'status' => SiteIntelScheduledReport::PENDING,
                 'report_type' => $schedule->report_type, 'crawl_limit' => $schedule->crawl_limit,
                 'platform_type' => $schedule->platform_type,
                 'is_manual' => $manual, 'available_at' => now()]);
+            if ($report->wasRecentlyCreated) {
+                $reportIds[] = $report->id;
+            }
         }
+
+        return $reportIds;
     }
 
-    public function dispatch(): int
+    /** @param  list<int>|null  $reportIds  Null selects the next scheduled batch. */
+    public function dispatch(?array $reportIds = null): int
     {
         $this->config->ensureQueue();
-        $reports = SiteIntelScheduledReport::query()->whereIn('status', [SiteIntelScheduledReport::PENDING, SiteIntelScheduledReport::PROCESSING])
+        $query = SiteIntelScheduledReport::query()->whereIn('status', [SiteIntelScheduledReport::PENDING, SiteIntelScheduledReport::PROCESSING])
             ->where(fn ($query) => $query->whereNull('available_at')->orWhere('available_at', '<=', now()))
-            ->leaseAvailable()->orderBy('id')->limit($this->config->integer('dispatch_batch'))->get();
+            ->leaseAvailable()->orderBy('id');
+        if ($reportIds === null) {
+            $query->limit($this->config->integer('dispatch_batch'));
+        } else {
+            $query->whereKey($reportIds);
+        }
         $count = 0;
-        foreach ($reports as $report) {
+        foreach ($query->get() as $report) {
             // Keep queued jobs valid across long backlogs. Only a crashed processing worker is fenced.
             $token = $report->status === SiteIntelScheduledReport::PENDING && $report->lease_token !== null
                 ? $report->lease_token : (string) Str::uuid();

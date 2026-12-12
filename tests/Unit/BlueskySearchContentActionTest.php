@@ -11,6 +11,32 @@ use Tests\TestCase;
 
 class BlueskySearchContentActionTest extends TestCase
 {
+    public function test_combined_search_continues_only_the_requested_streams_with_their_own_cursors(): void
+    {
+        $gateway = new FakeBlueskySearchGateway;
+        $action = new SearchContentAction(
+            $gateway,
+            new BlueskyPostPresenter(new BlueskyActorPresenter),
+            new BlueskyActorPresenter,
+        );
+
+        $first = $action->handle(new BlueskySearchQueryDTO('osint', 'all', 10));
+        $action->handle(new BlueskySearchQueryDTO(
+            'osint', 'all', 10,
+            postsCursor: $first->pagination['posts']['nextCursor'],
+            actorsCursor: $first->pagination['actors']['nextCursor'],
+        ));
+        $postsOnly = $action->handle(new BlueskySearchQueryDTO('osint', 'all', 10, postsCursor: 'post-3'));
+        $actorsOnly = $action->handle(new BlueskySearchQueryDTO('osint', 'all', 10, actorsCursor: 'actor-3'));
+
+        $this->assertCount(3, $gateway->searchPostsCalls);
+        $this->assertCount(3, $gateway->searchActorsCalls);
+        $this->assertSame(['post-cursor-2', 'post-3'], array_column($gateway->searchPostsCalls, 'cursor'));
+        $this->assertSame(['actor-cursor-2', 'actor-3'], array_column($gateway->searchActorsCalls, 'cursor'));
+        $this->assertFalse($postsOnly->pagination['actors']['hasMore']);
+        $this->assertFalse($actorsOnly->pagination['posts']['hasMore']);
+    }
+
     public function test_it_applies_local_filters_and_preserves_gateway_cursors(): void
     {
         $gateway = new FakeBlueskySearchGateway;
@@ -36,6 +62,7 @@ class BlueskySearchContentActionTest extends TestCase
 
         $this->assertSame('osint', $gateway->searchPostsCalls[0]['q']);
         $this->assertSame('latest', $gateway->searchPostsCalls[0]['sort']);
+        $this->assertSame('cursor-1', $gateway->searchPostsCalls[0]['cursor']);
         $this->assertSame('cursor-1', $gateway->searchActorsCalls[0]['cursor']);
 
         $payload = $result->toArray();
