@@ -11,7 +11,7 @@ use Illuminate\Support\HtmlString;
 final readonly class UserQuotaSummaryFormatter
 {
     public function __construct(
-        private AccountAccessSummaryService $accessSummaryService = new AccountAccessSummaryService,
+        private AccountAccessSummaryService $accessSummaryService,
     ) {}
 
     public function format(User $user): string
@@ -68,19 +68,20 @@ final readonly class UserQuotaSummaryFormatter
     }
 
     /**
-     * @param  array{limit?: int, remaining?: int}|null  $feature
+     * @param  array{limit?: int, remaining?: int, unlimited?: bool}|null  $feature
      */
     private function featureView(string $capability, string $label, ?array $feature, bool $compact): array
     {
         $limit = max(0, (int) ($feature['limit'] ?? 0));
         $remaining = max(0, (int) ($feature['remaining'] ?? 0));
-        $value = "{$remaining}/{$limit}";
+        $unlimited = $feature['unlimited'] ?? false;
+        $value = $unlimited ? __('admin_panel.quota_unlimited') : "{$remaining}/{$limit}";
 
         return [
             'label' => e($label),
             'short' => e($this->shortCapabilityLabel($capability)),
             'value' => e($value),
-            'state' => $this->state($remaining, $limit),
+            'state' => $unlimited ? 'ok' : $this->state($remaining, $limit),
             'compact' => $compact,
         ];
     }

@@ -52,7 +52,7 @@ trait HandlesHtmlReports
             ->header('Content-Disposition', $response->headers->makeDisposition('attachment', $filename));
     }
 
-    private function reportGeneratedAtFormat(): string
+    protected function reportGeneratedAtFormat(): string
     {
         return $this->htmlReportsConfig()->generatedAtFormat();
     }

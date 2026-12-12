@@ -102,7 +102,7 @@ final class SiteIntelReportsController extends Controller
         return $this->localizedHtmlReportResponse(
             locale: in_array($locale, ['ru', 'en'], true) ? $locale : app()->getLocale(),
             view: $saved->report_type === 'seo-audit' ? 'reports.site-intel.seo-audit' : 'reports.site-intel.analytics', report: $saved->data,
-            extraViewData: ['generatedAt' => $saved->completed_at?->setTimezone($saved->data['reportSchedule']['timezone'] ?? $saved->schedule?->timezone ?? 'Europe/Moscow')->format('d.m.Y H:i')],
+            extraViewData: ['generatedAt' => $saved->completed_at?->setTimezone($saved->data['reportSchedule']['timezone'] ?? $saved->schedule?->timezone ?? config('site_intel_reports.timezone', config('app.timezone')))->format($this->reportGeneratedAtFormat())],
             download: $download, filenamePrefix: 'site-intel-'.$saved->report_type.'-'.$saved->id,
             filenameTarget: (string) parse_url($saved->target_url, PHP_URL_HOST),
         );

@@ -7,6 +7,8 @@ use App\Modules\Telegram\Enums\TelegramParserStage;
 
 class TelegramParserRunStore extends JsonRunStore
 {
+    protected const HISTORY_FIELDS = ['chatUsername', 'period', 'keyword'];
+
     protected function moduleKey(): string
     {
         return 'telegram';

@@ -4,12 +4,14 @@ namespace App\Modules\ParserSupport;
 
 use App\Models\ParserRun;
 use App\Modules\ParserSupport\Enums\ParserRunStatus;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use JsonException;
+use League\Flysystem\UnableToRetrieveMetadata;
 use UnexpectedValueException;
 
 abstract class JsonRunStore
@@ -17,6 +19,9 @@ abstract class JsonRunStore
     public const CONTAINER_TAG = 'parser-run.stores';
 
     protected const DISK = 'private';
+
+    /** @var list<string> Only scalar identifiers used by the module's history presenter. */
+    protected const HISTORY_FIELDS = [];
 
     private const INITIAL_PROGRESS = 1;
 
@@ -76,6 +81,36 @@ abstract class JsonRunStore
         }
 
         return is_array($decoded) ? $decoded : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function historyPayload(ParserRun $metadata): ?array
+    {
+        if (! Str::isUuid($metadata->run_id) || $metadata->module !== $this->moduleKey()) {
+            return null;
+        }
+
+        try {
+            $summary = $metadata->history_summary;
+        } catch (DecryptException) {
+            // The checkpoint remains readable after rotating away an old application key.
+            $summary = null;
+        }
+        if (! is_array($summary)) {
+            return $this->get($metadata->user_id, $metadata->run_id);
+        }
+
+        if ($summary['hasResult'] ?? false) {
+            try {
+                $path = $this->runPath($metadata->user_id, $metadata->run_id);
+                $summary['hasResult'] = $this->disk()->size($path) === $metadata->file_size_bytes;
+            } catch (UnableToRetrieveMetadata) {
+                // Cleanup can remove the file between the history query and this check.
+                $summary['hasResult'] = false;
+            }
+        }
+
+        return $summary;
     }
 
     /**
@@ -242,7 +277,8 @@ abstract class JsonRunStore
             $userId,
             static::DISK,
             $path ?? $this->runPath($userId, $runId),
-            $normalizedRun
+            $normalizedRun,
+            static::HISTORY_FIELDS,
         );
     }
 

@@ -93,11 +93,14 @@ HTML/JSON обычной вкладки аналитики привязаны к
 - Mastodon: `OSINT_MASTODON_SEARCH_*`.
 - Site Intel: `OSINT_SITE_HEALTH_*`, `OSINT_SITE_INTEL_WHOIS_*`.
 - News: `OSINT_NEWS_MEDIA_*` (SearXNG, новости и веб-результаты, аналитика SEO/маркетинга).
-- Frontend retries: `OSINT_FRONTEND_RETRY_*`; config передаётся через Inertia shared props.
+- Сервер передаёт настройки повторов `OSINT_FRONTEND_RETRY_*` и список путей `quotaPaths` через `window.__OSINT_FRONTEND_CONFIG__`. Список строится по `counts` в `config/access.php`. Для запросов со списанием квоты, включая GET, автоматические повторы отключены. При недоступном списке клиент также отключает повторы. Прежние настройки повторов `OSINT_FRONTEND_RETRY_TG_ANALYTICS_*`, `OSINT_FRONTEND_RETRY_SITE_ANALYTICS_*` и `OSINT_FRONTEND_RETRY_SEO_AUDIT_*` больше не применяются.
+- Параметр `generated_at_format` в `config/osint/reports.php` задаёт формат времени формирования HTML-отчётов в веб-интерфейсе и Telegram-боте.
 
 `OSINT_FIO_*` и `OSINT_USERNAME_*` из example сейчас не соответствуют активным backend modules/routes и считаются legacy/unwired settings.
 
 ## Уведомления
+
+`NOTIFICATION_LOGIN_IP_HISTORY_DAYS` задаёт глубину проверки прошлых входов с того же IP. По умолчанию она составляет 365 дней, минимум один день. Проверка ищет совпадение в уведомлениях текущего пользователя. Настройка не изменяет срок хранения записей.
 
 `NOTIFICATION_PREVIEW_LIMIT` ограничивает список последних уведомлений в интерфейсе (от 1 до 50, по умолчанию 8). Счётчик непрочитанных учитывает все уведомления. `SUBSCRIPTION_EXPIRY_NOTIFICATION_TIME` задаёт время отправки напоминаний об окончании подписки в часовом поясе приложения. Значение задаётся в формате `HH:MM`. Если оно отсутствует или некорректно, используется `09:00`.
 

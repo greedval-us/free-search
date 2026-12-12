@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\MoonShine\Support;
 
+use App\Models\FailedJob;
+use App\Models\QueueJob;
 use App\MoonShine\Pages\TelegramBotOverviewPage;
 use App\MoonShine\Pages\TelegramSessionsPage;
 use App\MoonShine\Resources\AdminAuditLog\AdminAuditLogResource;
@@ -72,6 +74,11 @@ final class AdminAccess
      */
     public function allows(?MoonshineUser $user, string $resourceClass, Ability $ability): bool
     {
+        if (($resourceClass === QueueJobResource::class && ! QueueJob::isDatabaseQueue())
+            || ($resourceClass === FailedJobResource::class && ! FailedJob::usesDatabase())) {
+            return false;
+        }
+
         if (in_array($resourceClass, [TelegramBotLinkResource::class, TelegramBotDeliveryResource::class], true)
             && ! in_array($ability, self::READ_ABILITIES, true)) {
             return false;

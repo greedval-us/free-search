@@ -3,6 +3,7 @@
 namespace Tests\Feature\TelegramBot;
 
 use App\Models\ParserRun;
+use App\Modules\ParserSupport\ParserRunConfig;
 use App\Modules\TelegramBot\Application\ArtifactRegistry;
 use App\Modules\TelegramBot\Domain\DTO\BotDocument;
 use App\Modules\TelegramBot\Domain\Exceptions\ArtifactUnavailable;
@@ -11,10 +12,38 @@ use App\Modules\TelegramBot\Infrastructure\Artifacts\TemporaryDocuments;
 use App\Support\Reports\ReportSnapshotStore;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ArtifactTest extends TelegramBotTestCase
 {
+    public static function parserBudgets(): array
+    {
+        return [['json', 'max_export_bytes'], ['xlsx', 'max_export_cells'], ['xlsx', 'max_export_bytes']];
+    }
+
+    #[DataProvider('parserBudgets')]
+    public function test_parser_budget_is_enforced_before_sending_or_building_a_workbook(string $format, string $budget): void
+    {
+        $link = $this->linkedUser();
+        $this->completedRun($link->user_id);
+        config()->set('osint.parser_runs.limits.'.$budget, 1);
+        app()->forgetInstance(ParserRunConfig::class);
+        Excel::shouldReceive('store')->never();
+        $originalLocale = app()->getLocale();
+
+        try {
+            app(ParserArtifactProvider::class)->document($link->user_id, ParserRun::query()->sole()->id, $format, 'ru');
+            $this->fail('The bot must honor the parser export budget.');
+        } catch (ArtifactUnavailable $exception) {
+            $this->assertSame('file_too_large', $exception->reason);
+        }
+
+        $this->assertSame($originalLocale, app()->getLocale());
+        $this->assertSame([], Storage::disk('local')->allFiles(config('telegram_bot.temporary_directory')));
+    }
+
     public function test_parser_json_and_xlsx_are_private_and_reuse_localized_workbook(): void
     {
         $link = $this->linkedUser();

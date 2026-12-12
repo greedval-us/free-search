@@ -8,6 +8,15 @@ const success = () =>
 const unavailable = () =>
     new Response(JSON.stringify({ ok: false }), { status: 503 });
 const fetchMock = vi.fn<typeof fetch>();
+const quotaPaths = [
+    '/telegram/analytics/summary',
+    '/youtube/analytics/summary',
+    '/bluesky/analytics/summary',
+    '/mastodon/analytics/summary',
+    '/site-intel/seo-audit',
+    '/site-intel/analytics',
+    '/youtube/parser/comments',
+];
 const headersFor = (index = 0) =>
     new Headers(fetchMock.mock.calls[index][1]?.headers);
 
@@ -18,6 +27,7 @@ describe('API request boundaries', () => {
         vi.stubGlobal('fetch', fetchMock);
         vi.stubGlobal('window', {
             location: { origin: 'https://free-search.test' },
+            __OSINT_FRONTEND_CONFIG__: { quotaPaths },
         });
         vi.stubGlobal('document', {
             cookie: 'XSRF-TOKEN=fresh%2Bcookie',
@@ -239,6 +249,7 @@ describe('API request boundaries', () => {
 
     it('keeps retry defaults for partial runtime policy fields', async () => {
         window.__OSINT_FRONTEND_CONFIG__ = {
+            quotaPaths,
             apiRetry: { default: { attempts: 1, base_delay_ms: 10 } },
         };
         fetchMock
@@ -255,6 +266,23 @@ describe('API request boundaries', () => {
     });
 
     it('matches endpoint retry rules by pathname rather than query text', () => {
+        window.__OSINT_FRONTEND_CONFIG__ = {
+            quotaPaths,
+            apiRetry: {
+                endpoint_rules: [
+                    {
+                        path: '/telegram/parser/status/',
+                        methods: ['GET'],
+                        policy: { attempts: 4 },
+                    },
+                    {
+                        path: '/telegram/parser/start',
+                        methods: ['POST'],
+                        policy: { attempts: 0 },
+                    },
+                ],
+            },
+        };
         expect(
             resolveEndpointRetryPolicy(
                 '/unrelated?redirect=/telegram/parser/status/run',
@@ -271,4 +299,81 @@ describe('API request boundaries', () => {
             resolveEndpointRetryPolicy('/telegram/parser/start-extra', 'POST')
         ).toBeUndefined();
     });
+
+    it.each(quotaPaths)('never repeats a metered GET to %s', async (path) => {
+        window.__OSINT_FRONTEND_CONFIG__ = {
+            quotaPaths,
+            apiRetry: { endpoint_rules: [{ path, policy: { attempts: 3 } }] },
+        };
+        fetchMock
+            .mockRejectedValueOnce(new TypeError('lost response'))
+            .mockResolvedValue(unavailable());
+        const network = apiRequest(`https://free-search.test${path}/?q=1`);
+        await vi.runAllTimersAsync();
+        expect(await network).toMatchObject({
+            ok: false,
+            code: 'network_error',
+        });
+        const http = apiRequest(path, { retry: { attempts: 2 } });
+        await vi.runAllTimersAsync();
+        expect(await http).toMatchObject({ ok: false, status: 503 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not guess which requests are safe without quota rules', async () => {
+        fetchMock.mockResolvedValue(unavailable());
+        delete window.__OSINT_FRONTEND_CONFIG__;
+        const response = apiRequest('/site-intel/analytics');
+        await vi.runAllTimersAsync();
+        expect(await response).toMatchObject({ ok: false, status: 503 });
+        expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('keeps runtime defaults for fields missing from endpoint overrides', async () => {
+        window.__OSINT_FRONTEND_CONFIG__ = {
+            quotaPaths,
+            apiRetry: {
+                default: {
+                    retry_on_network_error: false,
+                    retry_on_statuses: [502],
+                },
+                endpoint_rules: [{ path: '/health', policy: { attempts: 3 } }],
+            },
+        };
+        fetchMock
+            .mockRejectedValueOnce(new TypeError('lost'))
+            .mockResolvedValue(unavailable());
+        const network = apiRequest('/health');
+        await vi.runAllTimersAsync();
+        expect(await network).toMatchObject({
+            ok: false,
+            code: 'network_error',
+        });
+        const http = apiRequest('/health');
+        await vi.runAllTimersAsync();
+        expect(await http).toMatchObject({ ok: false, status: 503 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('honors an explicitly empty endpoint list', () => {
+        window.__OSINT_FRONTEND_CONFIG__ = {
+            quotaPaths,
+            apiRetry: { endpoint_rules: [] },
+        };
+        expect(
+            resolveEndpointRetryPolicy('/telegram/parser/status/1', 'GET')
+        ).toBeUndefined();
+    });
+
+    it.each([{ quotaPaths: ['/billable/'] }, { quotaPaths: [] }])(
+        'does not replay a metered route with a dynamic parameter %#',
+        async (config) => {
+            window.__OSINT_FRONTEND_CONFIG__ = config;
+            fetchMock.mockResolvedValue(unavailable());
+            const request = apiRequest('/billable/item');
+            await vi.runAllTimersAsync();
+            expect(await request).toMatchObject({ ok: false, status: 503 });
+            expect(fetchMock).toHaveBeenCalledOnce();
+        }
+    );
 });

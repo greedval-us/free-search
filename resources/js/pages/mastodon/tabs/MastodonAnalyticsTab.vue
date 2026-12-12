@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
-import { Tags } from 'lucide-vue-next';
 import { computed, onMounted } from 'vue';
 import AnalyticsActionEmptyState from '@/components/ui/analytics/AnalyticsActionEmptyState.vue';
 import AnalyticsChipSection from '@/components/ui/analytics/AnalyticsChipSection.vue';
-import AnalyticsControlPanel from '@/components/ui/analytics/AnalyticsControlPanel.vue';
 import AnalyticsListSection from '@/components/ui/analytics/AnalyticsListSection.vue';
 import AnalyticsMetricGrid from '@/components/ui/analytics/AnalyticsMetricGrid.vue';
 import AnalyticsRankSection from '@/components/ui/analytics/AnalyticsRankSection.vue';
@@ -16,6 +14,8 @@ import SectionCard from '@/components/ui/SectionCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useLocaleFormatters } from '@/composables/useLocaleFormatters';
 import { useSocialAnalytics } from '@/composables/useSocialAnalytics';
+import SocialAnalyticsControls from '@/features/social-analytics/SocialAnalyticsControls.vue';
+import { useSocialBreakdown } from '@/features/social-analytics/useSocialBreakdown';
 import { report, summary } from '@/routes/mastodon/analytics';
 import MastodonAccountCard from '../components/MastodonAccountCard.vue';
 import MastodonStatusCard from '../components/MastodonStatusCard.vue';
@@ -37,7 +37,7 @@ const {
     panelCollapsed,
     canRun,
     canUseReportActions,
-    isAccountMode,
+    limitMax,
     clampLimit,
     clampPages,
     pagesMax,
@@ -132,27 +132,9 @@ const engagementMetrics = computed(() =>
         : []
 );
 
-const sampleItems = computed(() =>
-    result.value
-        ? [
-              {
-                  label: t('mastodon.analytics.sampleTarget'),
-                  value: result.value.meta.resolvedTarget,
-              },
-              {
-                  label: t('mastodon.analytics.sampledPosts'),
-                  value: fmt(result.value.meta.sampledPosts),
-              },
-              {
-                  label: t('mastodon.analytics.pagesRequested'),
-                  value: fmt(result.value.meta.pagesRequested),
-              },
-              {
-                  label: t('mastodon.analytics.pagesLoaded'),
-                  value: fmt(result.value.meta.pagesLoaded),
-              },
-          ]
-        : []
+const { sampleItems, topDomains, topTags, topLanguages } = useSocialBreakdown(
+    'mastodon',
+    result
 );
 
 const timelineItems = computed(() => [
@@ -195,23 +177,6 @@ const timelinePoints = computed(
         })) ?? []
 );
 
-const topDomains = computed(
-    () =>
-        result.value?.topDomains.map((domain) => ({
-            key: domain.domain,
-            label: `${domain.domain} | ${domain.count}`,
-        })) ?? []
-);
-
-const topTags = computed(
-    () =>
-        result.value?.topTags.map((tag) => ({
-            key: tag.tag,
-            label: `#${tag.tag} | ${tag.count}`,
-            icon: Tags,
-        })) ?? []
-);
-
 const topAccounts = computed(
     () =>
         result.value?.topAccounts.map((account) => ({
@@ -235,15 +200,6 @@ const topMentions = computed(
         })) ?? []
 );
 
-const topLanguages = computed(
-    () =>
-        result.value?.topLanguages.map((language) => ({
-            key: language.language || 'unknown',
-            title: language.language || '-',
-            value: language.count,
-        })) ?? []
-);
-
 const hashtagProfileStats = computed(() =>
     hashtagProfile.value
         ? [
@@ -261,134 +217,22 @@ const hashtagProfileStats = computed(() =>
 </script>
 
 <template>
-    <AnalyticsControlPanel
-        :title="t('mastodon.analytics.title')"
-        :help-label="t('mastodon.help.label')"
-        :help-text="t('mastodon.analytics.hint')"
-        :subtitle="t('mastodon.analytics.hint')"
-        :collapsed-text="t('mastodon.analytics.collapsed')"
-        :collapsed="panelCollapsed"
+    <SocialAnalyticsControls
+        v-model="form"
+        v-model:collapsed="panelCollapsed"
+        source="mastodon"
+        :limit-max="limitMax"
+        :pages-max="pagesMax"
+        :error="error"
         :loading="loading"
         :can-run="canRun"
         :can-use-report-actions="canUseReportActions"
-        :run-label="t('mastodon.analytics.refresh')"
-        :loading-label="t('mastodon.analytics.loading')"
-        :report-label="t('mastodon.analytics.report')"
-        :download-report-label="t('mastodon.analytics.downloadReport')"
-        @update:collapsed="panelCollapsed = $event"
         @run="runAnalytics"
         @open-report="openReport"
         @download-report="downloadReport"
-    >
-        <template #fields>
-            <div class="grid gap-2.5 md:grid-cols-2 xl:grid-cols-12">
-                <label class="intel-field xl:col-span-2">
-                    <span class="intel-label">{{
-                        t('mastodon.analytics.mode')
-                    }}</span>
-                    <select v-model="form.mode" class="intel-select">
-                        <option value="account">
-                            {{ t('mastodon.analytics.modes.account') }}
-                        </option>
-                        <option value="hashtag">
-                            {{ t('mastodon.analytics.modes.hashtag') }}
-                        </option>
-                    </select>
-                </label>
-
-                <label class="intel-field xl:col-span-4">
-                    <span class="intel-label">{{
-                        t('mastodon.analytics.target')
-                    }}</span>
-                    <input
-                        v-model="form.target"
-                        type="text"
-                        class="intel-input"
-                        :placeholder="
-                            isAccountMode
-                                ? t('mastodon.analytics.accountPlaceholder')
-                                : t('mastodon.analytics.hashtagPlaceholder')
-                        "
-                    />
-                </label>
-
-                <label class="intel-field xl:col-span-2">
-                    <span class="intel-label">{{
-                        t('mastodon.analytics.limit')
-                    }}</span>
-                    <input
-                        v-model.number="form.limit"
-                        type="number"
-                        min="1"
-                        :max="searchLimits.max"
-                        class="intel-input"
-                        @change="clampLimit"
-                    />
-                </label>
-
-                <label class="intel-field xl:col-span-2">
-                    <span class="intel-label">{{
-                        t('mastodon.analytics.pages')
-                    }}</span>
-                    <input
-                        v-model.number="form.pages"
-                        type="number"
-                        min="1"
-                        :max="pagesMax"
-                        class="intel-input"
-                        @change="clampPages"
-                    />
-                </label>
-
-                <label class="intel-field xl:col-span-1">
-                    <span class="intel-label">{{
-                        t('mastodon.analytics.dateFrom')
-                    }}</span>
-                    <input
-                        v-model="form.dateFrom"
-                        type="date"
-                        class="intel-input"
-                    />
-                </label>
-
-                <label class="intel-field xl:col-span-1">
-                    <span class="intel-label">{{
-                        t('mastodon.analytics.dateTo')
-                    }}</span>
-                    <input
-                        v-model="form.dateTo"
-                        type="date"
-                        class="intel-input"
-                    />
-                </label>
-            </div>
-        </template>
-        <template #toolbarLeading>
-            <label class="intel-field">
-                <span class="intel-label">
-                    {{ t('mastodon.search.resolveRemote') }}
-                </span>
-                <span
-                    class="flex h-10 items-center gap-3 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                    <input
-                        v-model="form.resolve"
-                        type="checkbox"
-                        class="h-4 w-4"
-                    />
-                    <span>{{ t('mastodon.search.resolveRemote') }}</span>
-                </span>
-            </label>
-            <p class="intel-inline-note">
-                {{ t('mastodon.analytics.targetHint') }}
-            </p>
-        </template>
-        <template #afterActions>
-            <p v-if="error" class="text-sm break-words text-destructive">
-                {{ error }}
-            </p>
-        </template>
-    </AnalyticsControlPanel>
+        @clamp-limit="clampLimit"
+        @clamp-pages="clampPages"
+    />
 
     <IntelResultPanel>
         <div class="intel-scroll min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">

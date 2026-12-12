@@ -6,6 +6,7 @@ use App\Modules\Telegram\Core\Contracts\TelegramGatewayInterface;
 use App\Modules\Telegram\DTO\Response\Info\ChannelInfoDTO;
 use App\Modules\Telegram\DTO\Response\Messages\ChannelMessagesDTO;
 use App\Modules\Telegram\Parser\TelegramParserCollector;
+use App\Modules\Telegram\Parser\TelegramReactionIndex;
 use App\Modules\Telegram\Presenters\TelegramCommentPresenter;
 use App\Modules\Telegram\Presenters\TelegramMessagePresenter;
 use RuntimeException;
@@ -13,6 +14,36 @@ use Tests\TestCase;
 
 class TelegramParserCollectorTest extends TestCase
 {
+    public function test_message_and_comment_reactions_keep_their_distinct_export_references(): void
+    {
+        $index = [];
+        $item = ['reactions' => [['key' => 'like', 'emoji' => '+', 'count' => 2, 'senderIds' => ['1', '2']]]];
+        TelegramReactionIndex::append($index, $item, 77);
+        TelegramReactionIndex::append($index, $item, 77, 34);
+
+        $this->assertSame(['message', 'comment'], array_column($index, 'entityType'));
+        $this->assertSame([77, 77], array_column($index, 'messageId'));
+        $this->assertSame([null, 34], array_column($index, 'commentId'));
+        $this->assertSame([1, 2], $index[1]['senderIds']);
+    }
+
+    public function test_finishing_after_ten_posts_does_not_reduce_progress(): void
+    {
+        $gateway = $this->createMock(TelegramGatewayInterface::class);
+        $gateway->expects($this->exactly(10))->method('getComments')->willReturn(['ok' => true, 'items' => [], 'hasMore' => false]);
+        $run = $this->commentRun();
+        $run['cursor']['commentPostIds'] = range(1, 10);
+        $collector = $this->collector($gateway);
+
+        foreach ($run['cursor']['commentPostIds'] as $postId) {
+            $previous = $run['progress'] ?? 70;
+            $run = $collector->advance($run);
+            $this->assertGreaterThanOrEqual($previous, $run['progress']);
+        }
+        $this->assertSame(95, $run['progress']);
+        $this->assertSame(100, $collector->advance($run)['progress']);
+    }
+
     public function test_short_message_pages_continue_until_empty_and_overlap_is_deduplicated(): void
     {
         $gateway = $this->createMock(TelegramGatewayInterface::class);

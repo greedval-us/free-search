@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Models\FeatureUsageDaily;
 use App\Models\User;
 use App\Models\UserSubscription;
+use App\MoonShine\Support\UserQuotaSummaryFormatter;
+use App\Services\Access\AccountAccessSummaryService;
 use App\Services\Access\Contracts\FeatureAccessServiceInterface;
+use App\Support\Access\Enums\AccountPlan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Tests\Feature\Concerns\ControlsTestTime;
@@ -205,6 +208,49 @@ class FeatureAccessServiceTest extends TestCase
         $this->assertTrue($decision->allowed);
         $this->assertSame('free', $decision->plan);
         $this->assertSame(1, $decision->limit);
+    }
+
+    public function test_plan_selection_applies_the_active_window_before_choosing_the_latest_end_and_id(): void
+    {
+        $this->freezeNow('2026-12-12 10:00:00');
+        $user = User::factory()->create();
+        $now = now();
+        $user->subscriptions()->createMany([
+            ['plan' => 'pro', 'status' => 'active', 'starts_at' => $now->subDay(), 'ends_at' => $now->addDay()],
+            ['plan' => 'plus', 'status' => 'active', 'starts_at' => $now, 'ends_at' => $now->addDay()],
+            ['plan' => 'pro', 'status' => 'canceled', 'starts_at' => $now, 'ends_at' => $now->addDay()],
+            ['plan' => 'pro', 'status' => 'active', 'starts_at' => $now->addDay(), 'ends_at' => $now->addDays(2)],
+            ['plan' => 'plus', 'status' => 'canceled', 'starts_at' => $now, 'ends_at' => $now->addDays(3)],
+        ]);
+
+        $this->assertSame(AccountPlan::Plus, $user->currentPlan());
+        $this->assertSame(AccountPlan::Plus, $user->fresh('activeSubscription')->currentPlan());
+        $this->assertTrue(User::whereKey($user)->whereHas('activeSubscription', fn ($q) => $q->where('plan', 'plus'))->exists());
+        $this->assertFalse(User::whereKey($user)->whereHas('activeSubscription', fn ($q) => $q->where('plan', 'pro'))->exists());
+        $this->freezeNow('2026-12-13 10:00:00');
+        $this->assertSame(AccountPlan::Pro, $user->currentPlan());
+        $this->freezeNow('2026-12-14 10:00:00');
+        $this->assertSame(AccountPlan::Free, $user->currentPlan());
+        $this->assertFalse(User::whereKey($user)->whereHas('activeSubscription')->exists());
+    }
+
+    public function test_summary_and_admin_formatter_follow_the_same_staff_bypass_as_access_checks(): void
+    {
+        Config::set('access.plans.free', ['telegram.analytics' => 0]);
+        $summary = app(AccountAccessSummaryService::class);
+        $formatter = app(UserQuotaSummaryFormatter::class);
+
+        foreach ([User::ACCOUNT_TYPE_ADMIN, User::ACCOUNT_TYPE_MODERATOR, User::ACCOUNT_TYPE_USER] as $type) {
+            $user = User::factory()->create(['account_type' => $type]);
+            $access = $summary->forUser($user);
+            $quota = $access['features']['telegram.analytics'];
+            $expected = $type !== User::ACCOUNT_TYPE_USER;
+
+            $this->assertSame('free', $access['plan']);
+            $this->assertSame($expected, $quota['unlimited']);
+            $this->assertSame($this->service()->inspect($user, 'telegram.analytics')->allowed, $quota['allowed']);
+            $this->assertSame($expected, str_contains($formatter->format($user), __('admin_panel.quota_unlimited')));
+        }
     }
 
     private function service(): FeatureAccessServiceInterface

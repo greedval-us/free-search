@@ -1,17 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
-import type { MastodonStatus, MastodonStatusContextState } from '../types';
+import type { MastodonCards } from '../composables/searchCards';
+import type { MastodonStatus } from '../types';
 import MastodonReplyThread from './MastodonReplyThread.vue';
 import MastodonStatusCard from './MastodonStatusCard.vue';
 
-defineProps<{
+const props = defineProps<{
     statuses: MastodonStatus[];
     formatDate: (value: string) => string;
-    ensureContextState: (statusId: string) => MastodonStatusContextState;
-    toggleContext: (statusId: string) => void | Promise<void>;
+    details: MastodonCards['context'];
 }>();
 
 const { t } = useI18n();
+const cards = computed(() =>
+    props.statuses.map((status) => ({
+        status,
+        state: props.details(status.id),
+    }))
+);
 </script>
 
 <template>
@@ -20,7 +27,7 @@ const { t } = useI18n();
             {{ t('mastodon.sections.statuses') }}
         </div>
         <MastodonStatusCard
-            v-for="status in statuses"
+            v-for="{ status, state } in cards"
             :key="status.id"
             :status="status"
             :format-date="formatDate"
@@ -32,10 +39,10 @@ const { t } = useI18n();
                     v-if="status.repliesCount > 0"
                     type="button"
                     class="intel-action"
-                    @click="toggleContext(status.id)"
+                    @click="state.toggle()"
                 >
                     {{
-                        ensureContextState(status.id).open
+                        state.open
                             ? t('mastodon.comments.hide')
                             : `${t('mastodon.comments.show')} (${status.repliesCount})`
                     }}
@@ -43,38 +50,31 @@ const { t } = useI18n();
             </template>
 
             <template #details>
-                <div
-                    v-if="ensureContextState(status.id).open"
-                    class="intel-subsection"
-                >
+                <div v-if="state.open" class="intel-subsection">
                     <p
-                        v-if="ensureContextState(status.id).loading"
+                        v-if="state.loading"
                         class="text-xs text-muted-foreground"
                     >
                         {{ t('mastodon.comments.loading') }}
                     </p>
 
                     <p
-                        v-else-if="ensureContextState(status.id).error"
+                        v-else-if="state.error"
                         class="text-xs break-words text-destructive"
                     >
-                        {{ ensureContextState(status.id).error }}
+                        {{ state.error }}
                     </p>
 
-                    <div v-else class="space-y-3">
+                    <div v-else-if="state.data" class="space-y-3">
                         <div
-                            v-if="
-                                ensureContextState(status.id).ancestors.length >
-                                0
-                            "
+                            v-if="state.data.ancestors.length > 0"
                             class="space-y-2"
                         >
                             <div class="intel-subsection-title">
                                 {{ t('mastodon.comments.ancestors') }}
                             </div>
                             <article
-                                v-for="item in ensureContextState(status.id)
-                                    .ancestors"
+                                v-for="item in state.data.ancestors"
                                 :key="`${status.id}-ancestor-${item.id}`"
                                 class="rounded-md border border-border/70 bg-background/70 p-2"
                             >
@@ -101,10 +101,7 @@ const { t } = useI18n();
                             </div>
 
                             <p
-                                v-if="
-                                    ensureContextState(status.id).descendants
-                                        .length === 0
-                                "
+                                v-if="state.data.descendants.length === 0"
                                 class="text-xs text-muted-foreground"
                             >
                                 {{ t('mastodon.comments.empty') }}
@@ -112,10 +109,7 @@ const { t } = useI18n();
 
                             <MastodonReplyThread
                                 v-else
-                                :items="
-                                    ensureContextState(status.id)
-                                        .descendantsTree
-                                "
+                                :items="state.data.descendantsTree"
                                 :no-text-label="t('mastodon.search.noText')"
                             />
                         </div>

@@ -202,7 +202,7 @@
             "snapshotMetrics": "Compact operational metadata from this run: SSL horizon, WHOIS availability, domain age, and email-security readiness.",
             "riskSignals": "Potentially harmful conditions aggregated from Site Health and Domain Lite.",
             "strengthSignals": "Positive indicators that improve confidence in target stability and security posture.",
-            "recommendations": "Prioritized actions derived from detected signals. Impact is an approximate score uplift estimate."
+            "recommendations": "Each estimate shows how the overall score would change if you fixed just the issues behind that recommendation. The estimates are not additive."
         },
         "errors": {
             "targetRequired": "Enter URL or domain.",

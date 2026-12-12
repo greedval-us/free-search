@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exceptions\PublicException;
 use App\Modules\Bluesky\Analytics\Reports\AnalyticsReportConfig as BlueskyConfig;
+use App\Modules\Bluesky\Analytics\Reports\Jobs\GenerateAnalyticsReport;
 use App\Modules\Mastodon\Analytics\Reports\AnalyticsReportConfig as MastodonConfig;
 use App\Modules\NewsMediaIntel\Application\Reports\Jobs\GenerateNewsMediaReport;
 use App\Modules\NewsMediaIntel\Application\Reports\ReportConfig as NewsConfig;
@@ -46,6 +47,10 @@ final class ReportQueueSafetyTest extends TestCase
     public static function configurableTimeouts(): array
     {
         return [
+            'bluesky' => [BlueskyConfig::class, GenerateAnalyticsReport::class, 'bluesky_analytics_reports'],
+            'mastodon' => [MastodonConfig::class, \App\Modules\Mastodon\Analytics\Reports\Jobs\GenerateAnalyticsReport::class, 'mastodon_analytics_reports'],
+            'telegram' => [TelegramConfig::class, \App\Modules\Telegram\Analytics\Reports\Jobs\GenerateAnalyticsReport::class, 'telegram_analytics_reports'],
+            'youtube' => [YouTubeConfig::class, \App\Modules\YouTube\Analytics\Reports\Jobs\GenerateAnalyticsReport::class, 'youtube_analytics_reports'],
             'site' => [SiteConfig::class, GenerateSiteIntelReport::class, 'site_intel_reports'],
             'news' => [NewsConfig::class, GenerateNewsMediaReport::class, 'news_media_reports'],
         ];
@@ -59,7 +64,10 @@ final class ReportQueueSafetyTest extends TestCase
         $reports = app($config);
         config([$key.'.queue.timeout' => 77]);
         $reports->ensureQueue();
-        $this->assertSame(77, (new $job(1, 'token'))->timeout);
+        $restored = unserialize(serialize(new $job(1, 'token')));
+        $this->assertSame(77, $restored->timeout);
+        $this->assertSame(1, $restored->reportId);
+        $this->assertSame('token', $restored->token);
 
         foreach ([0, -1, 'invalid'] as $timeout) {
             config([$key.'.queue.timeout' => $timeout]);

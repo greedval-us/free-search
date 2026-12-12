@@ -22,6 +22,7 @@ export const useYouTubeParser = (t: TranslateFn) => {
         routes: ParserRoutes,
         initialStage: 'comments',
         requestErrorMessage: () => t('youtube.parser.errors.failed'),
+        stopErrorMessage: () => t('parser.actions.stopFailed'),
     });
 
     const canStart = computed(
@@ -62,6 +63,7 @@ export const useYouTubeParser = (t: TranslateFn) => {
         form,
         settingsCollapsed,
         loading: parser.loading,
+        stopping: parser.stopping,
         error: parser.error,
         progress: parser.progress,
         stage: parser.stage,

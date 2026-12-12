@@ -3,6 +3,7 @@
 namespace App\Modules\YouTube\Parser;
 
 use App\Modules\ParserSupport\Contracts\ParserRunCollectorInterface;
+use App\Modules\ParserSupport\ParserRunProgress;
 use App\Modules\YouTube\Core\Contracts\YouTubeGatewayInterface;
 use App\Modules\YouTube\DTO\Parser\YouTubeParserStateDTO;
 use App\Modules\YouTube\Enums\YouTubeParserStage;
@@ -122,7 +123,7 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
         } else {
             $cursor->setCommentsPageToken(null);
             $state->setStage(count($cursor->replyThreadIds()) > 0 ? YouTubeParserStage::Replies : YouTubeParserStage::Finishing);
-            $state->setProgress(count($cursor->replyThreadIds()) > 0 ? 70 : 95);
+            $state->setProgress(count($cursor->replyThreadIds()) > 0 ? 70 : ParserRunProgress::FINISHING);
         }
 
         return $state->toArray();
@@ -141,7 +142,7 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
         $threadIndex = $cursor->replyThreadIndex();
         if ($threadIndex >= count($replyThreadIds)) {
             $state->setStage(YouTubeParserStage::Finishing);
-            $state->setProgress(95);
+            $state->setProgress(ParserRunProgress::FINISHING);
 
             return $state->toArray();
         }
@@ -189,12 +190,9 @@ class YouTubeParserCollector implements ParserRunCollectorInterface
             $cursor->setReplyPageToken(null);
         }
 
-        $processedThreads = min($cursor->replyThreadIndex(), count($replyThreadIds));
-        $totalThreads = max(1, count($replyThreadIds));
-        $state->setProgress(min(99, 70 + (int) floor(($processedThreads / $totalThreads) * 29)));
-        if ($processedThreads >= count($replyThreadIds) && $nextPageToken === '') {
+        $state->setProgress(ParserRunProgress::towardsFinishing(70, $cursor->replyThreadIndex(), count($replyThreadIds)));
+        if ($cursor->replyThreadIndex() >= count($replyThreadIds) && $nextPageToken === '') {
             $state->setStage(YouTubeParserStage::Finishing);
-            $state->setProgress(95);
         }
 
         return $state->toArray();

@@ -36,21 +36,7 @@ const {
     clampLimit,
     runSearch,
     formatDate,
-    ensureLikesState,
-    ensureRepostsState,
-    ensureThreadState,
-    ensureActorDetailsState,
-    toggleLikes,
-    toggleReposts,
-    toggleThread,
-    loadLikes,
-    loadReposts,
-    toggleActorPosts,
-    toggleActorFollowers,
-    toggleActorFollows,
-    loadActorPosts,
-    loadActorFollowers,
-    loadActorFollows,
+    cards,
 } = useBlueskySearch(t, locale, page.props);
 
 onMounted(() => {
@@ -326,21 +312,7 @@ onMounted(() => {
                 :loading="loading"
                 :total-shown="totalShown"
                 :format-date="formatDate"
-                :ensure-likes-state="ensureLikesState"
-                :ensure-reposts-state="ensureRepostsState"
-                :ensure-thread-state="ensureThreadState"
-                :ensure-actor-details-state="ensureActorDetailsState"
-                :toggle-likes="toggleLikes"
-                :toggle-reposts="toggleReposts"
-                :toggle-thread="toggleThread"
-                :load-likes="loadLikes"
-                :load-reposts="loadReposts"
-                :toggle-actor-posts="toggleActorPosts"
-                :toggle-actor-followers="toggleActorFollowers"
-                :toggle-actor-follows="toggleActorFollows"
-                :load-actor-posts="loadActorPosts"
-                :load-actor-followers="loadActorFollowers"
-                :load-actor-follows="loadActorFollows"
+                :cards="cards"
             />
         </template>
         <template #footer>

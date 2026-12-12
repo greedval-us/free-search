@@ -228,6 +228,97 @@ describe('useParserRun', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('queues an early stop until start provides an id and only stops on confirmation', async () => {
+        const starting = deferred<ReturnType<typeof statusResponse>>();
+        const stopping = deferred<ReturnType<typeof statusResponse>>();
+        apiRequest
+            .mockResolvedValueOnce(historyResponse(false))
+            .mockReturnValueOnce(starting.promise)
+            .mockReturnValueOnce(stopping.promise)
+            .mockResolvedValueOnce(historyResponse(false));
+        const parser = createParser();
+        await vi.advanceTimersByTimeAsync(0);
+        const started = parser.startRun({});
+        parser.stop();
+        parser.stop();
+        expect(parser.loading.value).toBe(true);
+        expect(parser.stopping.value).toBe(true);
+        expect(apiRequest.mock.calls[1][1].signal.aborted).toBe(false);
+        starting.resolve(statusResponse());
+        await vi.advanceTimersByTimeAsync(0);
+        parser.stop();
+        expect(await parser.startRun({})).toBe(false);
+        expect(apiRequest).toHaveBeenCalledTimes(3);
+        expect(apiRequest.mock.calls[2][0]).toBe(
+            '/telegram/parser/stop/active-run'
+        );
+        expect(parser.stage.value).toBe('working');
+        stopping.resolve(
+            statusResponse({ status: 'stopped', stage: 'stopped' })
+        );
+        expect(await started).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(parser.stage.value).toBe('stopped');
+        expect(parser.stopping.value).toBe(false);
+        expect(parser.loading.value).toBe(false);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+        { ok: false },
+        statusResponse(),
+        statusResponse({
+            runId: 'different',
+            status: 'stopped',
+            stage: 'stopped',
+        }),
+    ])(
+        'resumes polling and permits a retry after an unconfirmed stop %#',
+        async (failure) => {
+            apiRequest
+                .mockResolvedValueOnce(historyResponse())
+                .mockResolvedValueOnce(statusResponse())
+                .mockResolvedValueOnce(failure)
+                .mockResolvedValueOnce(historyResponse())
+                .mockResolvedValueOnce(statusResponse({ progress: 60 }))
+                .mockResolvedValueOnce(
+                    statusResponse({ status: 'completed', stage: 'completed' })
+                )
+                .mockResolvedValueOnce(historyResponse(false));
+            const parser = createParser();
+            await vi.advanceTimersByTimeAsync(0);
+            await parser.stop();
+            expect(parser.stage.value).toBe('working');
+            expect(parser.loading.value).toBe(true);
+            expect(parser.stopping.value).toBe(false);
+            expect(parser.error.value).toBe('Request failed');
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(parser.progress.value).toBe(60);
+            await parser.stop();
+            expect(parser.stage.value).toBe('completed');
+            expect(parser.error.value).toBeNull();
+            expect(vi.getTimerCount()).toBe(0);
+        }
+    );
+
+    it('does not stop a run that finished before the start response arrived', async () => {
+        apiRequest
+            .mockResolvedValueOnce(historyResponse(false))
+            .mockResolvedValueOnce(
+                statusResponse({ status: 'completed', stage: 'completed' })
+            )
+            .mockResolvedValueOnce(historyResponse(false));
+        const parser = createParser();
+        await vi.advanceTimersByTimeAsync(0);
+        const started = parser.startRun({});
+        parser.stop();
+        await started;
+        expect(parser.stopping.value).toBe(false);
+        expect(parser.stage.value).toBe('completed');
+        expect(apiRequest).toHaveBeenCalledTimes(3);
+        expect(apiRequest.mock.calls[2][0]).toBe('/telegram/parser/history');
+    });
+
     it('clears the history loader if the restored run status fails', async () => {
         apiRequest
             .mockResolvedValueOnce(historyResponse())

@@ -92,7 +92,7 @@ class Dashboard extends Page
     }
 
     /**
-     * @param  array<string, int|float>  $snapshot
+     * @param  array<string, int|float|null>  $snapshot
      * @return list<ValueMetric>
      */
     private function metrics(AdminRole $role, array $snapshot): array
@@ -145,7 +145,7 @@ class Dashboard extends Page
 
                 return ValueMetric::make(__("admin_dashboard.metrics.{$label}"))
                     ->icon($icon)
-                    ->value($snapshot[$key] ?? 0)
+                    ->value($snapshot[$key] ?? __('admin_dashboard.visual.unavailable'))
                     ->iconColor($color)
                     ->columnSpan(4, 12);
             },

@@ -17,6 +17,7 @@ export const useBlueskyParser = (t: TranslateFn) => {
         routes: ParserRoutes,
         initialStage: 'profile',
         requestErrorMessage: () => t('bluesky.parser.errors.failed'),
+        stopErrorMessage: () => t('parser.actions.stopFailed'),
     });
 
     const canStart = computed(
@@ -39,6 +40,7 @@ export const useBlueskyParser = (t: TranslateFn) => {
         form,
         settingsCollapsed,
         loading: parser.loading,
+        stopping: parser.stopping,
         error: parser.error,
         progress: parser.progress,
         stage: parser.stage,

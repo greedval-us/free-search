@@ -8,6 +8,7 @@ use App\Modules\TelegramBot\Domain\DTO\BotDocument;
 use App\Modules\TelegramBot\Domain\Exceptions\ArtifactUnavailable;
 use App\Modules\TelegramBot\Infrastructure\Artifacts\TemporaryDocuments;
 use App\Modules\TelegramBot\Support\BotConfig;
+use App\Support\Reports\ReportsConfig;
 use App\Support\Reports\SavedReportRenderer;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,7 +31,7 @@ abstract readonly class SavedReportArtifactProvider implements ScheduledReportAr
     /** @return list<string> */
     abstract protected function listingColumns(): array;
 
-    public function __construct(private BotConfig $config, private TemporaryDocuments $files, private SavedReportRenderer $renderer) {}
+    public function __construct(private BotConfig $config, private TemporaryDocuments $files, private SavedReportRenderer $renderer, protected ReportsConfig $reportsConfig) {}
 
     final public function listing(int $userId, int $page): Paginator
     {
@@ -90,7 +91,7 @@ abstract readonly class SavedReportArtifactProvider implements ScheduledReportAr
     /** @return array<string, mixed> */
     protected function viewData(Model $report): array
     {
-        return ['report' => $report->data, 'generatedAt' => $report->completed_at?->setTimezone($this->timezone($report))->format('d.m.Y H:i')];
+        return ['report' => $report->data, 'generatedAt' => $report->completed_at?->setTimezone($this->timezone($report))->format($this->reportsConfig->generatedAtFormat())];
     }
 
     protected function timezone(Model $report): string

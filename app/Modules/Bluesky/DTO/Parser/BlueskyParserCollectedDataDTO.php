@@ -7,6 +7,18 @@ use App\Support\Contracts\ArrayPayloadable;
 
 final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
 {
+    private readonly BlueskyParserIndex $posts;
+
+    private readonly BlueskyParserIndex $authoredReplies;
+
+    private readonly BlueskyParserIndex $receivedReplies;
+
+    private readonly BlueskyParserIndex $followers;
+
+    private readonly BlueskyParserIndex $follows;
+
+    private readonly BlueskyParserIndex $reactions;
+
     /**
      * @param  array<string, mixed>|null  $profile
      * @param  array<string, bool>  $postIds
@@ -24,19 +36,26 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
      */
     public function __construct(
         private ?array $profile = null,
-        private array $postIds = [],
-        private array $authoredReplyIds = [],
-        private array $receivedReplyIds = [],
-        private array $followersIds = [],
-        private array $followsIds = [],
-        private array $reactionIds = [],
-        private array $postsIndex = [],
-        private array $authoredRepliesIndex = [],
-        private array $receivedRepliesIndex = [],
-        private array $followersIndex = [],
-        private array $followsIndex = [],
-        private array $reactionsIndex = [],
-    ) {}
+        array $postIds = [],
+        array $authoredReplyIds = [],
+        array $receivedReplyIds = [],
+        array $followersIds = [],
+        array $followsIds = [],
+        array $reactionIds = [],
+        array $postsIndex = [],
+        array $authoredRepliesIndex = [],
+        array $receivedRepliesIndex = [],
+        array $followersIndex = [],
+        array $followsIndex = [],
+        array $reactionsIndex = [],
+    ) {
+        $this->posts = new BlueskyParserIndex($postIds, $postsIndex);
+        $this->authoredReplies = new BlueskyParserIndex($authoredReplyIds, $authoredRepliesIndex);
+        $this->receivedReplies = new BlueskyParserIndex($receivedReplyIds, $receivedRepliesIndex);
+        $this->followers = new BlueskyParserIndex($followersIds, $followersIndex);
+        $this->follows = new BlueskyParserIndex($followsIds, $followsIndex);
+        $this->reactions = new BlueskyParserIndex($reactionIds, $reactionsIndex);
+    }
 
     /**
      * @param  array<string, mixed>  $payload
@@ -45,18 +64,18 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
     {
         return new self(
             profile: is_array($payload['profile'] ?? null) ? $payload['profile'] : null,
-            postIds: self::boolMap($payload['postIds'] ?? []),
-            authoredReplyIds: self::boolMap($payload['authoredReplyIds'] ?? []),
-            receivedReplyIds: self::boolMap($payload['receivedReplyIds'] ?? []),
-            followersIds: self::boolMap($payload['followersIds'] ?? []),
-            followsIds: self::boolMap($payload['followsIds'] ?? []),
-            reactionIds: self::boolMap($payload['reactionIds'] ?? []),
-            postsIndex: self::itemList($payload['postsIndex'] ?? []),
-            authoredRepliesIndex: self::itemList($payload['authoredRepliesIndex'] ?? []),
-            receivedRepliesIndex: self::itemList($payload['receivedRepliesIndex'] ?? []),
-            followersIndex: self::itemList($payload['followersIndex'] ?? []),
-            followsIndex: self::itemList($payload['followsIndex'] ?? []),
-            reactionsIndex: self::itemList($payload['reactionsIndex'] ?? []),
+            postIds: is_array($payload['postIds'] ?? null) ? $payload['postIds'] : [],
+            authoredReplyIds: is_array($payload['authoredReplyIds'] ?? null) ? $payload['authoredReplyIds'] : [],
+            receivedReplyIds: is_array($payload['receivedReplyIds'] ?? null) ? $payload['receivedReplyIds'] : [],
+            followersIds: is_array($payload['followersIds'] ?? null) ? $payload['followersIds'] : [],
+            followsIds: is_array($payload['followsIds'] ?? null) ? $payload['followsIds'] : [],
+            reactionIds: is_array($payload['reactionIds'] ?? null) ? $payload['reactionIds'] : [],
+            postsIndex: is_array($payload['postsIndex'] ?? null) ? $payload['postsIndex'] : [],
+            authoredRepliesIndex: is_array($payload['authoredRepliesIndex'] ?? null) ? $payload['authoredRepliesIndex'] : [],
+            receivedRepliesIndex: is_array($payload['receivedRepliesIndex'] ?? null) ? $payload['receivedRepliesIndex'] : [],
+            followersIndex: is_array($payload['followersIndex'] ?? null) ? $payload['followersIndex'] : [],
+            followsIndex: is_array($payload['followsIndex'] ?? null) ? $payload['followsIndex'] : [],
+            reactionsIndex: is_array($payload['reactionsIndex'] ?? null) ? $payload['reactionsIndex'] : [],
         );
     }
 
@@ -92,29 +111,8 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
     public function recordFeedItem(array $item): void
     {
         $uri = (string) ($item['uri'] ?? $item['id'] ?? '');
-        if ($uri === '') {
-            return;
-        }
-
-        $postType = (string) ($item['postType'] ?? 'post');
-
-        if ($postType === 'reply') {
-            if (isset($this->authoredReplyIds[$uri])) {
-                return;
-            }
-
-            $this->authoredReplyIds[$uri] = true;
-            $this->authoredRepliesIndex[] = $item;
-
-            return;
-        }
-
-        if (isset($this->postIds[$uri])) {
-            return;
-        }
-
-        $this->postIds[$uri] = true;
-        $this->postsIndex[] = $item;
+        $index = ($item['postType'] ?? 'post') === 'reply' ? $this->authoredReplies : $this->posts;
+        $index->append($uri, $item);
     }
 
     /**
@@ -122,13 +120,7 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
      */
     public function recordFollower(array $item): void
     {
-        $did = (string) ($item['did'] ?? '');
-        if ($did === '' || isset($this->followersIds[$did])) {
-            return;
-        }
-
-        $this->followersIds[$did] = true;
-        $this->followersIndex[] = $item;
+        $this->followers->append((string) ($item['did'] ?? ''), $item);
     }
 
     /**
@@ -136,13 +128,7 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
      */
     public function recordFollow(array $item): void
     {
-        $did = (string) ($item['did'] ?? '');
-        if ($did === '' || isset($this->followsIds[$did])) {
-            return;
-        }
-
-        $this->followsIds[$did] = true;
-        $this->followsIndex[] = $item;
+        $this->follows->append((string) ($item['did'] ?? ''), $item);
     }
 
     /**
@@ -161,19 +147,14 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
         }
 
         $reactionId = implode(':', [$postUri, $kind->value, $did, (string) ($item['createdAt'] ?? '')]);
-        if (isset($this->reactionIds[$reactionId])) {
-            return;
-        }
-
-        $this->reactionIds[$reactionId] = true;
-        $this->reactionsIndex[] = [
+        $this->reactions->append($reactionId, [
             'postUri' => $postUri,
             'postCid' => $postCid,
             'kind' => rtrim($kind->value, 's'),
             'actor' => $actor,
             'createdAt' => (string) ($item['createdAt'] ?? ''),
             'indexedAt' => (string) ($item['indexedAt'] ?? ''),
-        ];
+        ]);
     }
 
     /**
@@ -184,15 +165,7 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
         foreach ($replies as $reply) {
             $replyUri = (string) ($reply['uri'] ?? '');
 
-            if ($replyUri === '' || isset($this->receivedReplyIds[$replyUri])) {
-                continue;
-            }
-
-            $this->receivedReplyIds[$replyUri] = true;
-            $this->receivedRepliesIndex[] = [
-                'rootPostUri' => $rootPostUri,
-                ...$reply,
-            ];
+            $this->receivedReplies->append($replyUri, ['rootPostUri' => $rootPostUri, ...$reply]);
         }
     }
 
@@ -204,85 +177,73 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
     /** @return array<string, mixed> */
     public function authoredItem(int $index): array
     {
-        return $this->postsIndex[$index] ?? $this->authoredRepliesIndex[$index - $this->postsCount()] ?? [];
+        return $this->posts->items()[$index] ?? $this->authoredReplies->items()[$index - $this->postsCount()] ?? [];
     }
 
     public function postsCount(): int
     {
-        return count($this->postsIndex);
+        return count($this->posts->items());
     }
 
     public function authoredRepliesCount(): int
     {
-        return count($this->authoredRepliesIndex);
+        return count($this->authoredReplies->items());
     }
 
     public function receivedRepliesCount(): int
     {
-        return count($this->receivedRepliesIndex);
+        return count($this->receivedReplies->items());
     }
 
     public function followersCount(): int
     {
-        return count($this->followersIndex);
+        return count($this->followers->items());
     }
 
     public function followsCount(): int
     {
-        return count($this->followsIndex);
+        return count($this->follows->items());
     }
 
     public function reactionsCount(): int
     {
-        return count($this->reactionsIndex);
+        return count($this->reactions->items());
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function postsIndex(): array
     {
-        return $this->postsIndex;
+        return $this->posts->items();
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function authoredRepliesIndex(): array
     {
-        return $this->authoredRepliesIndex;
+        return $this->authoredReplies->items();
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function receivedRepliesIndex(): array
     {
-        return $this->receivedRepliesIndex;
+        return $this->receivedReplies->items();
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function followersIndex(): array
     {
-        return $this->followersIndex;
+        return $this->followers->items();
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function followsIndex(): array
     {
-        return $this->followsIndex;
+        return $this->follows->items();
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function reactionsIndex(): array
     {
-        return $this->reactionsIndex;
+        return $this->reactions->items();
     }
 
     /**
@@ -292,51 +253,18 @@ final class BlueskyParserCollectedDataDTO implements ArrayPayloadable
     {
         return [
             'profile' => $this->profile,
-            'postIds' => $this->postIds,
-            'authoredReplyIds' => $this->authoredReplyIds,
-            'receivedReplyIds' => $this->receivedReplyIds,
-            'followersIds' => $this->followersIds,
-            'followsIds' => $this->followsIds,
-            'reactionIds' => $this->reactionIds,
-            'postsIndex' => $this->postsIndex,
-            'authoredRepliesIndex' => $this->authoredRepliesIndex,
-            'receivedRepliesIndex' => $this->receivedRepliesIndex,
-            'followersIndex' => $this->followersIndex,
-            'followsIndex' => $this->followsIndex,
-            'reactionsIndex' => $this->reactionsIndex,
+            'postIds' => $this->posts->ids(),
+            'authoredReplyIds' => $this->authoredReplies->ids(),
+            'receivedReplyIds' => $this->receivedReplies->ids(),
+            'followersIds' => $this->followers->ids(),
+            'followsIds' => $this->follows->ids(),
+            'reactionIds' => $this->reactions->ids(),
+            'postsIndex' => $this->posts->items(),
+            'authoredRepliesIndex' => $this->authoredReplies->items(),
+            'receivedRepliesIndex' => $this->receivedReplies->items(),
+            'followersIndex' => $this->followers->items(),
+            'followsIndex' => $this->follows->items(),
+            'reactionsIndex' => $this->reactions->items(),
         ];
-    }
-
-    /**
-     * @return array<string, bool>
-     */
-    private static function boolMap(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        $normalized = [];
-
-        foreach ($value as $key => $flag) {
-            $normalized[(string) $key] = (bool) $flag;
-        }
-
-        return $normalized;
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private static function itemList(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        return array_values(array_filter(
-            $value,
-            static fn (mixed $item): bool => is_array($item),
-        ));
     }
 }

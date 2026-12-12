@@ -11,6 +11,7 @@ withDefaults(
         collapsedText: string;
         settingsCollapsed: boolean;
         loading: boolean;
+        stopping: boolean;
         canStart: boolean;
         downloadUrl: string | null;
         downloadJsonUrl: string | null;
@@ -49,6 +50,7 @@ const emit = defineEmits<{
         :collapsed-text="collapsedText"
         :settings-collapsed="settingsCollapsed"
         :loading="loading"
+        :stopping="stopping"
         :can-start="canStart"
         :download-url="downloadUrl"
         :download-json-url="downloadJsonUrl"

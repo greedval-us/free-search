@@ -54,6 +54,20 @@ class TelegramServicePublicAccessTest extends TestCase
         $this->assertNull(app(TelegramService::class)->getInfo('@username'));
     }
 
+    public function test_lowercase_chat_metadata_is_filtered_before_conversion_to_public_dto(): void
+    {
+        $this->mock(InfoAction::class)->shouldReceive('execute')->once()->andReturn([
+            'type' => 'supergroup',
+            'chat' => ['_' => 'channel', 'id' => 55, 'title' => 'Group', 'access_hash' => 10],
+            'users' => [['phone' => 'private']],
+        ]);
+
+        $info = app(TelegramService::class)->getInfo('@publicgroup');
+
+        $this->assertSame(['_' => 'channel', 'id' => 55, 'title' => 'Group'], $info->raw['Chat']);
+        $this->assertArrayNotHasKey('users', $info->raw);
+    }
+
     public function test_public_channel_metadata_excludes_shared_session_privileges_and_private_data(): void
     {
         $this->mock(InfoAction::class)->shouldReceive('execute')->once()->andReturn([

@@ -83,6 +83,7 @@ return [
         'signal_up' => 'Рост',
         'signal_stable' => 'Стабильно',
         'queue_status' => 'Состояние очереди',
+        'unavailable' => 'Нет данных',
         'ready_now' => 'Готово сейчас',
         'in_progress' => 'В работе',
         'failed_jobs' => 'Проваленные задачи',

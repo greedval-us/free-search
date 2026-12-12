@@ -130,6 +130,7 @@ export type SiteIntelAnalyticsResult = {
         daysToDomainExpiry: number | null;
         redirects: number;
         recommendations: string[];
+        recommendationImpact?: Record<string, number>;
         signals: {
             risks: string[];
             strengths: string[];

@@ -20,17 +20,9 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
     public function buildSheets(array $payload): array
     {
         $summary = new BlueskyParserSummarySheet;
-        $posts = $this->buildPostSheet(
-            (string) __('exports.bluesky.sheets.posts'),
-            is_array($payload['postsIndex'] ?? null) ? $payload['postsIndex'] : [],
-            $summary,
-        );
-        $authoredReplies = $this->buildPostSheet(
-            (string) __('exports.bluesky.sheets.authored_replies'),
-            is_array($payload['authoredRepliesIndex'] ?? null) ? $payload['authoredRepliesIndex'] : [],
-            $summary,
-        );
-        $receivedReplies = $this->buildReceivedRepliesSheet($payload, $summary);
+        $posts = $this->buildPostSheet($payload, 'postsIndex', 'posts', $summary);
+        $authoredReplies = $this->buildPostSheet($payload, 'authoredRepliesIndex', 'authored_replies', $summary);
+        $receivedReplies = $this->buildPostSheet($payload, 'receivedRepliesIndex', 'received_replies', $summary, received: true);
         $reactions = $this->buildReactionsSheet($payload, $summary);
 
         return [
@@ -44,25 +36,30 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
         ];
     }
 
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function buildPostSheet(string $title, array $items, BlueskyParserSummarySheet $summary): SheetDefinition
-    {
+    /** @param array<string, mixed> $payload */
+    private function buildPostSheet(
+        array $payload,
+        string $key,
+        string $title,
+        BlueskyParserSummarySheet $summary,
+        bool $received = false,
+    ): SheetDefinition {
+        $items = is_array($payload[$key] ?? null) ? $payload[$key] : [];
         $rows = [];
-
         foreach ($items as $item) {
             if (! is_array($item)) {
                 continue;
             }
 
-            $summary->addPost($item, authored: true);
+            $summary->addPost($item, authored: ! $received);
             $author = is_array($item['author'] ?? null) ? $item['author'] : [];
+            $uri = (string) ($item['uri'] ?? '');
+            $date = $this->excelDate($item['createdAt'] ?? null);
+            $identity = $received
+                ? [(string) ($item['rootPostUri'] ?? ''), $uri, (string) ($item['replyParentUri'] ?? ''), $date]
+                : [$uri, (string) ($item['cid'] ?? ''), $date, (string) ($item['postType'] ?? '')];
             $rows[] = [
-                (string) ($item['uri'] ?? ''),
-                (string) ($item['cid'] ?? ''),
-                $this->excelDate($item['createdAt'] ?? null),
-                (string) ($item['postType'] ?? ''),
+                ...$identity,
                 (string) ($author['handle'] ?? ''),
                 (string) ($author['displayName'] ?? ''),
                 (int) ($item['replyCount'] ?? 0),
@@ -75,85 +72,17 @@ final class BlueskyParserExportBuilder implements BlueskyParserExportBuilderInte
         }
 
         return new SheetDefinition(
-            title: $title,
-            headings: $this->translations('exports.bluesky.posts.headings'),
+            title: (string) __('exports.bluesky.sheets.'.$title),
+            headings: $this->translations($received ? 'exports.bluesky.received_replies.headings' : 'exports.bluesky.posts.headings'),
             rows: $rows,
-            columnFormats: [
-                'C' => NumberFormat::FORMAT_DATE_DATETIME,
-            ],
+            columnFormats: [($received ? 'D' : 'C') => NumberFormat::FORMAT_DATE_DATETIME],
             columnWidths: [
-                'A' => 42,
-                'B' => 26,
-                'C' => 20,
-                'D' => 14,
-                'E' => 24,
-                'F' => 24,
-                'G' => 10,
-                'H' => 10,
-                'I' => 10,
-                'J' => 10,
-                'K' => 34,
-                'L' => 72,
+                ...($received ? ['A' => 42, 'B' => 42, 'C' => 42, 'D' => 20] : ['A' => 42, 'B' => 26, 'C' => 20, 'D' => 14]),
+                'E' => 24, 'F' => 24, 'G' => 10, 'H' => 10,
+                'I' => 10, 'J' => 10, 'K' => 34, 'L' => 72,
             ],
             hyperlinkColumns: ['K'],
-            centeredColumns: ['C', 'D', 'G', 'H', 'I', 'J'],
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function buildReceivedRepliesSheet(array $payload, BlueskyParserSummarySheet $summary): SheetDefinition
-    {
-        $items = is_array($payload['receivedRepliesIndex'] ?? null) ? $payload['receivedRepliesIndex'] : [];
-        $rows = [];
-
-        foreach ($items as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
-            $summary->addPost($item, authored: false);
-            $author = is_array($item['author'] ?? null) ? $item['author'] : [];
-            $rows[] = [
-                (string) ($item['rootPostUri'] ?? ''),
-                (string) ($item['uri'] ?? ''),
-                (string) ($item['replyParentUri'] ?? ''),
-                $this->excelDate($item['createdAt'] ?? null),
-                (string) ($author['handle'] ?? ''),
-                (string) ($author['displayName'] ?? ''),
-                (int) ($item['replyCount'] ?? 0),
-                (int) ($item['repostCount'] ?? 0),
-                (int) ($item['likeCount'] ?? 0),
-                (int) ($item['quoteCount'] ?? 0),
-                (string) ($item['url'] ?? ''),
-                (string) ($item['text'] ?? ''),
-            ];
-        }
-
-        return new SheetDefinition(
-            title: (string) __('exports.bluesky.sheets.received_replies'),
-            headings: $this->translations('exports.bluesky.received_replies.headings'),
-            rows: $rows,
-            columnFormats: [
-                'D' => NumberFormat::FORMAT_DATE_DATETIME,
-            ],
-            columnWidths: [
-                'A' => 42,
-                'B' => 42,
-                'C' => 42,
-                'D' => 20,
-                'E' => 24,
-                'F' => 24,
-                'G' => 10,
-                'H' => 10,
-                'I' => 10,
-                'J' => 10,
-                'K' => 34,
-                'L' => 72,
-            ],
-            hyperlinkColumns: ['K'],
-            centeredColumns: ['D', 'G', 'H', 'I', 'J'],
+            centeredColumns: [...($received ? ['D'] : ['C', 'D']), 'G', 'H', 'I', 'J'],
         );
     }
 

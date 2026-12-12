@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\MoonShine\Support;
 
-use App\Models\FailedJob;
 use App\Models\ParserRun;
-use App\Models\QueueJob;
 use App\Models\RequestLog;
 use App\Models\User;
 use App\Models\UserSubscription;
@@ -19,10 +17,11 @@ final class AdminControlAnalyticsService
 {
     public function __construct(
         private readonly AdminDashboardConfig $config,
+        private readonly AdminQueueMetrics $queues,
     ) {}
 
     /**
-     * @return array<string, int|float>
+     * @return array<string, int|float|null>
      */
     public function snapshot(): array
     {
@@ -68,15 +67,6 @@ final class AdminControlAnalyticsService
             ->selectRaw('AVG(CASE WHEN created_at >= ? THEN response_time END) AS avg_response_ms', [$dayAgo])
             ->first();
 
-        $jobs = QueueJob::query()->toBase()
-            ->selectRaw('COUNT(*) AS total')
-            ->selectRaw('COUNT(CASE WHEN available_at <= ? AND (reserved_at IS NULL OR reserved_at = 0) THEN 1 END) AS ready', [$now->timestamp])
-            ->selectRaw('COUNT(CASE WHEN reserved_at > 0 THEN 1 END) AS in_progress')
-            ->first();
-        $failedJobs = FailedJob::query()->toBase()
-            ->selectRaw('COUNT(*) AS total')
-            ->selectRaw('COUNT(CASE WHEN failed_at >= ? THEN 1 END) AS failed_24h', [$dayAgo])
-            ->first();
         $runs = ParserRun::query()->toBase()
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS active', [ParserRunStatus::Running->value])
             ->selectRaw('COUNT(CASE WHEN status = ? AND finished_at >= ? THEN 1 END) AS completed_24h', [ParserRunStatus::Completed->value, $dayAgo])
@@ -101,11 +91,7 @@ final class AdminControlAnalyticsService
             'requests_30d' => (int) $requests->requests_30d,
             'errors_4xx_24h' => (int) $requests->errors_4xx,
             'errors_5xx_24h' => (int) $requests->errors_5xx,
-            'queue_jobs_total' => (int) $jobs->total,
-            'queue_jobs_ready' => (int) $jobs->ready,
-            'queue_jobs_in_progress' => (int) $jobs->in_progress,
-            'failed_jobs_total' => (int) $failedJobs->total,
-            'failed_jobs_24h' => (int) $failedJobs->failed_24h,
+            ...$this->queues->snapshot($now),
             'parser_runs_active' => (int) $runs->active,
             'parser_runs_completed_24h' => (int) $runs->completed_24h,
             'parser_runs_failed_24h' => (int) $runs->failed_24h,
@@ -161,7 +147,7 @@ final class AdminControlAnalyticsService
     }
 
     /**
-     * @param  array<string, int|float>  $snapshot
+     * @param  array<string, int|float|null>  $snapshot
      */
     public function healthStatus(array $snapshot): string
     {
@@ -178,7 +164,8 @@ final class AdminControlAnalyticsService
         $errorRate = $requests > 0 ? ($errors / $requests) * 100 : 0.0;
 
         if (
-            (int) ($snapshot['queue_jobs_ready'] ?? 0) >= $this->config->queueBacklogWarning
+            ! isset($snapshot['queue_jobs_ready'], $snapshot['failed_jobs_24h'])
+            || $snapshot['queue_jobs_ready'] >= $this->config->queueBacklogWarning
             || (float) ($snapshot['avg_response_ms_24h'] ?? 0) >= $this->config->slowResponseMilliseconds
             || $errorRate >= $this->config->errorRateWarningPercent
         ) {

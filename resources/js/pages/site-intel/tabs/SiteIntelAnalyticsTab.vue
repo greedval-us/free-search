@@ -356,6 +356,10 @@ onMounted(() => {
                         >
                             <span class="text-[11px]">{{ item.label }}</span>
                             <span
+                                v-if="
+                                    item.impact > 0 ||
+                                    item.key === 'maintain_current_posture'
+                                "
                                 class="text-[11px] text-emerald-700 dark:text-emerald-300"
                                 >{{
                                     item.impact > 0
@@ -373,7 +377,7 @@ onMounted(() => {
                             <div
                                 class="h-2 rounded bg-emerald-400/80 transition-all duration-300"
                                 :style="{
-                                    width: `${clampPercent(item.impact * 5)}%`,
+                                    width: `${clampPercent(item.impact)}%`,
                                 }"
                             />
                         </div>

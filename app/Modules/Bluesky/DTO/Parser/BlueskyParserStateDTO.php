@@ -89,7 +89,6 @@ final class BlueskyParserStateDTO implements ArrayPayloadable
     {
         $this->status = ParserRunStatus::Failed;
         $this->stage = $stage;
-        $this->progress = 100;
         $this->error = $message;
     }
 

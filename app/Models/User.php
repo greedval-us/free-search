@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -118,11 +119,15 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function activeSubscription(): HasOne
     {
-        return $this->hasOne(UserSubscription::class)
-            ->where('status', UserSubscription::STATUS_ACTIVE)
-            ->where('starts_at', '<=', now())
-            ->where('ends_at', '>', now())
-            ->latestOfMany('ends_at');
+        $now = now();
+
+        return $this->hasOne(UserSubscription::class)->ofMany(
+            ['ends_at' => 'max', 'id' => 'max'],
+            static fn (Builder $query): Builder => $query
+                ->where('status', UserSubscription::STATUS_ACTIVE)
+                ->where('starts_at', '<=', $now)
+                ->where('ends_at', '>', $now),
+        );
     }
 
     public function currentPlan(): AccountPlan

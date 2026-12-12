@@ -8,7 +8,6 @@ use App\Modules\ParserSupport\Enums\ParserRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use LogicException;
 use Throwable;
 
 final readonly class ParserRunRecovery
@@ -18,6 +17,7 @@ final readonly class ParserRunRecovery
         private ParserRunJobDispatcherInterface $dispatcher,
         private ParserRunBackgroundProcessorRegistry $processors,
         private ParserRunLifecycleManager $lifecycle,
+        private ParserRunQueueConfigurationGuard $configurationGuard,
     ) {}
 
     /** @param callable(array<string, mixed>): array<string, mixed>|null $snapshotBuilder */
@@ -55,10 +55,7 @@ final readonly class ParserRunRecovery
     /** @param  array<string, mixed>  $run */
     private function recoverStale(JsonRunStore $store, int $userId, string $runId, array $run, ?callable $snapshotBuilder): string
     {
-        $connection = (string) config('queue.default');
-        if (! in_array(config("queue.connections.{$connection}.driver"), ['database', 'redis', 'beanstalkd', 'sqs'], true)) {
-            throw new LogicException('Parser run recovery requires an asynchronous durable queue connection.');
-        }
+        $this->configurationGuard->ensureSafe();
 
         $version = (int) ($run['cursor']['checkpointVersion'] ?? 0);
         $lock = ParserRunLocks::advance($store->module(), $userId, $runId);

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useI18n } from '@/composables/useI18n';
-import type { MastodonHashtagDetailsState } from '../types';
+import type { MastodonTagTimelinePayload } from '../types';
 
 defineProps<{
-    state: MastodonHashtagDetailsState;
+    state: MastodonTagTimelinePayload['analytics'];
 }>();
 
 const { t } = useI18n();

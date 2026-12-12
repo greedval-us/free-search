@@ -65,6 +65,8 @@ class ParserRunStateMachine
         }
 
         if (($state['status'] ?? null) === ParserRunStatus::Running->value) {
+            // Upstream totals can change. Older checkpoints may already be above the finishing threshold.
+            $state['progress'] = max((int) ($before['progress'] ?? 0), (int) ($state['progress'] ?? 0));
             $cursor = is_array($state['cursor'] ?? null) ? $state['cursor'] : [];
             $cursor['nextAdvanceAt'] = $nowTimestamp + max(0, $advanceDelaySeconds);
             if ($before !== $state) {

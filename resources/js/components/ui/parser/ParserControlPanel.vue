@@ -18,6 +18,7 @@ defineProps<{
     collapsedText: string;
     settingsCollapsed: boolean;
     loading: boolean;
+    stopping: boolean;
     canStart: boolean;
     downloadUrl: string | null;
     downloadJsonUrl: string | null;
@@ -79,11 +80,11 @@ const { t } = useI18n();
                     type="button"
                     variant="outline"
                     class="border-destructive/25 text-destructive hover:bg-destructive/10 hover:text-destructive motion-reduce:transition-none"
-                    :disabled="!loading"
+                    :disabled="!loading || stopping"
                     @click="emit('stop')"
                 >
                     <Square class="size-3.5" aria-hidden="true" />
-                    {{ stopLabel }}
+                    {{ stopping ? t('parser.actions.stopping') : stopLabel }}
                 </Button>
             </div>
 

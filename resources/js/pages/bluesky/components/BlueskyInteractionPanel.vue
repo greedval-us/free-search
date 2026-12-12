@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from '@/composables/useI18n';
-import type { BlueskyInteractionState, BlueskyPost } from '../types';
+import type { BlueskyCards } from '../composables/searchCards';
+import type { BlueskyPost } from '../types';
 
 defineProps<{
     title: string;
     emptyText: string;
     post: BlueskyPost;
-    state: BlueskyInteractionState;
+    state: ReturnType<BlueskyCards['post']>['likes'];
     formatDate: (value: string) => string;
-    loadMore: (post: BlueskyPost, append?: boolean) => void | Promise<void>;
 }>();
 
 const { t } = useI18n();
@@ -66,7 +66,7 @@ const { t } = useI18n();
                 type="button"
                 :disabled="state.loadingMore"
                 class="intel-expand-button"
-                @click="loadMore(post, true)"
+                @click="state.loadMore()"
             >
                 {{
                     state.loadingMore

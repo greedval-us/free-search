@@ -48,6 +48,10 @@ final class ParserSupportServiceProvider extends ServiceProvider
 
     public function boot(ParserRunQueueConfigurationGuard $configurationGuard): void
     {
+        if ($this->app->runningConsoleCommand('config:clear', 'config:cache', 'optimize:clear', 'package:discover')) {
+            return;
+        }
+
         $configurationGuard->ensureSafe();
     }
 }

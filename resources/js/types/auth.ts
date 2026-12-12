@@ -14,6 +14,7 @@ export type FeatureAccess = {
     used: number;
     remaining: number;
     allowed: boolean;
+    unlimited?: boolean;
 };
 
 export type AccountAccess = {

@@ -8,8 +8,6 @@ class FailedJob extends Model
 {
     public $timestamps = false;
 
-    protected $table = 'failed_jobs';
-
     /**
      * @var array<string>
      */
@@ -21,6 +19,21 @@ class FailedJob extends Model
         'exception',
         'failed_at',
     ];
+
+    public static function usesDatabase(): bool
+    {
+        return in_array(config('queue.failed.driver'), ['database', 'database-uuids'], true);
+    }
+
+    public function getTable(): string
+    {
+        return $this->table ?? config('queue.failed.table', 'failed_jobs');
+    }
+
+    public function getConnectionName(): ?string
+    {
+        return parent::getConnectionName() ?? config('queue.failed.database');
+    }
 
     /**
      * @return array<string, string>

@@ -2,9 +2,11 @@
 
 namespace App\Modules\TelegramBot\Infrastructure\Artifacts;
 
+use App\Exceptions\Public\ExternalServiceUnavailableException;
 use App\Models\ParserRun;
+use App\Modules\Export\Excel\Contracts\ExcelWorkbookServiceInterface;
 use App\Modules\Export\Excel\Contracts\ParserExportBuilderInterface;
-use App\Modules\Export\Excel\WorkbookExport;
+use App\Modules\Export\JsonExportEncoder;
 use App\Modules\ParserSupport\Contracts\ParserRunApplicationServiceInterface;
 use App\Modules\TelegramBot\Domain\Contracts\ArtifactProvider;
 use App\Modules\TelegramBot\Domain\DTO\BotDocument;
@@ -15,8 +17,6 @@ use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Traits\Localizable;
-use Maatwebsite\Excel\Excel as Writer;
-use Maatwebsite\Excel\Facades\Excel;
 
 final readonly class ParserArtifactProvider implements ArtifactProvider
 {
@@ -24,7 +24,13 @@ final readonly class ParserArtifactProvider implements ArtifactProvider
 
     private const FORMATS = ['xlsx', 'json'];
 
-    public function __construct(private BotConfig $config, private Container $container, private TemporaryDocuments $files) {}
+    public function __construct(
+        private BotConfig $config,
+        private Container $container,
+        private TemporaryDocuments $files,
+        private JsonExportEncoder $json,
+        private ExcelWorkbookServiceInterface $workbooks,
+    ) {}
 
     public function key(): string
     {
@@ -51,15 +57,37 @@ final readonly class ParserArtifactProvider implements ArtifactProvider
             $filename = $run->module.'-'.$run->run_id.'.'.$format;
 
             return $this->files->create($filename, function (string $path) use ($run, $payload, $format): void {
-                if ($format === 'json') {
-                    Storage::disk('local')->put($path, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-                } else {
+                try {
+                    if ($format === 'json') {
+                        $this->storeJson($path, $payload);
+
+                        return;
+                    }
                     /** @var ParserExportBuilderInterface $builder */
                     $builder = $this->container->make($this->config->get('parsers.'.$run->module.'.builder'));
-                    Excel::store(new WorkbookExport($builder->buildSheets($payload)), $path, 'local', Writer::XLSX);
+                    $this->workbooks->store('local', $path, $builder, $payload);
+                } catch (ExternalServiceUnavailableException $exception) {
+                    if ($exception->errorCode() !== 'parser_export_limit_exceeded') {
+                        throw $exception;
+                    }
+                    throw new ArtifactUnavailable('file_too_large');
                 }
             });
         });
+    }
+
+    private function storeJson(string $path, array $payload): void
+    {
+        $stream = $this->json->prepare($payload);
+        try {
+            if (! Storage::disk('local')->put($path, $stream)) {
+                throw new ArtifactUnavailable;
+            }
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
     }
 
     private function query(int $userId): Builder

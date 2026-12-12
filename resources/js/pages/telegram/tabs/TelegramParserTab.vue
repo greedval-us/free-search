@@ -15,6 +15,7 @@ const {
     form,
     settingsCollapsed,
     loading,
+    stopping,
     error,
     progress,
     stage,
@@ -61,6 +62,7 @@ const progressStats = computed(() => [
         :collapsed-text="t('telegram.parser.collapsed')"
         :settings-collapsed="settingsCollapsed"
         :loading="loading"
+        :stopping="stopping"
         :can-start="canStart"
         :download-url="downloadUrl"
         :download-json-url="downloadJsonUrl"

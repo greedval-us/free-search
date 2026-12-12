@@ -21,6 +21,8 @@
         "unavailable": "—"
     },
     "actions": {
+        "stopping": "Stopping…",
+        "stopFailed": "Could not confirm the stop request. Check the collection status and try again.",
         "collection": "Collection controls",
         "exports": "Export files",
         "downloadExcel": "Download Excel for {title}",

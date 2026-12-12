@@ -5,12 +5,18 @@ namespace App\Services\Access;
 use App\Models\FeatureUsageDaily;
 use App\Models\User;
 use App\Models\UserSubscription;
+use App\Services\Access\Contracts\AccessPolicyResolverInterface;
+use App\Services\Access\Contracts\PlanQuotaResolverInterface;
 use App\Support\Access\Enums\AccountPlan;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Arr;
 
 final class AccountAccessSummaryService
 {
+    public function __construct(
+        private readonly AccessPolicyResolverInterface $policies,
+        private readonly PlanQuotaResolverInterface $quotas,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -28,7 +34,8 @@ final class AccountAccessSummaryService
             ? $user->activeSubscription
             : $user->activeSubscription()->first();
         $plan = AccountPlan::fromNullable($subscription?->plan);
-        $usage = $this->usageForToday($user);
+        $unlimited = $this->policies->canBypass($user);
+        $usage = $unlimited ? [] : $this->usageForToday($user);
 
         return [
             'plan' => $plan->value,
@@ -38,36 +45,29 @@ final class AccountAccessSummaryService
                 'starts_at' => $subscription->starts_at?->toISOString(),
                 'ends_at' => $subscription->ends_at?->toISOString(),
             ] : null,
-            'features' => $this->featureSummaries($plan, $usage),
+            'features' => $this->featureSummaries($plan, $usage, $unlimited),
         ];
     }
 
     /**
      * @param  array<string, int>  $usage
-     * @return array<string, array{limit: int, used: int, remaining: int, allowed: bool}>
+     * @return array<string, array{limit: int, used: int, remaining: int, allowed: bool, unlimited: bool}>
      */
-    private function featureSummaries(AccountPlan $plan, array $usage): array
+    private function featureSummaries(AccountPlan $plan, array $usage, bool $unlimited = false): array
     {
-        $plans = config('access.plans', []);
-        $planLimits = is_array($plans) ? ($plans[$plan->value] ?? []) : [];
-        $features = $this->summaryFeatures();
         $result = [];
 
-        foreach ($features as $feature => $quotaKey) {
-            $limit = max(0, (int) (
-                $planLimits[$feature]
-                ?? Arr::get($planLimits, $feature)
-                ?? $planLimits[$quotaKey]
-                ?? Arr::get($planLimits, $quotaKey)
-                ?? 0
-            ));
-            $used = max(0, (int) ($usage[$quotaKey] ?? 0));
+        foreach ($this->summaryFeatures() as $feature) {
+            $policy = $this->policies->resourcePolicy($feature);
+            $limit = $this->quotas->limitFor($plan, $policy);
+            $used = max(0, (int) ($usage[$policy->quotaKey] ?? 0));
 
             $result[$feature] = [
                 'limit' => $limit,
                 'used' => $used,
                 'remaining' => max(0, $limit - $used),
-                'allowed' => $limit > 0 && $used < $limit,
+                'allowed' => $unlimited || $used < $limit,
+                'unlimited' => $unlimited,
             ];
         }
 
@@ -75,14 +75,11 @@ final class AccountAccessSummaryService
     }
 
     /**
-     * @return array<string, string>
+     * @return list<string>
      */
     private function summaryFeatures(): array
     {
-        $features = [
-            'analytics' => 'analytics',
-            'parser' => 'parser',
-        ];
+        $features = ['analytics', 'parser'];
 
         $resources = config('access.resources', []);
         if (! is_array($resources)) {
@@ -94,7 +91,7 @@ final class AccountAccessSummaryService
                 continue;
             }
 
-            $features[(string) $resource] = (string) ($config['quota_key'] ?? $resource);
+            $features[] = (string) $resource;
         }
 
         return $features;

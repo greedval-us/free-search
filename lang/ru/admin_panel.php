@@ -163,6 +163,7 @@ return [
         'stopped' => 'Остановлен',
     ],
 
+    'quota_unlimited' => 'Без лимита',
     'quota_modules' => [
         'mastodon' => 'Mastodon',
         'site-intel' => 'Site Intel',

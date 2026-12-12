@@ -7,6 +7,8 @@ use App\Modules\ParserSupport\JsonRunStore;
 
 final class MastodonParserRunStore extends JsonRunStore
 {
+    protected const HISTORY_FIELDS = ['account'];
+
     protected function moduleKey(): string
     {
         return 'mastodon';

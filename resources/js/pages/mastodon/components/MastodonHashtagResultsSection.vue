@@ -1,21 +1,25 @@
 <script setup lang="ts">
 import { ExternalLink } from 'lucide-vue-next';
+import { computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
-import type { MastodonHashtag, MastodonHashtagDetailsState } from '../types';
+import type { MastodonCards } from '../composables/searchCards';
+import type { MastodonHashtag } from '../types';
 import MastodonHashtagSummaryGrid from './MastodonHashtagSummaryGrid.vue';
 import MastodonStatusCard from './MastodonStatusCard.vue';
 
-defineProps<{
+const props = defineProps<{
     hashtags: MastodonHashtag[];
     formatDate: (value: string) => string;
-    ensureHashtagDetailsState: (
-        hashtagName: string
-    ) => MastodonHashtagDetailsState;
-    toggleHashtagStatuses: (hashtagName: string) => void | Promise<void>;
-    loadMoreHashtagStatuses: (hashtagName: string) => void | Promise<void>;
+    details: MastodonCards['hashtag'];
 }>();
 
 const { t } = useI18n();
+const cards = computed(() =>
+    props.hashtags.map((hashtag) => ({
+        hashtag,
+        state: props.details(hashtag.name),
+    }))
+);
 </script>
 
 <template>
@@ -25,7 +29,7 @@ const { t } = useI18n();
         </div>
 
         <article
-            v-for="hashtag in hashtags"
+            v-for="{ hashtag, state } in cards"
             :key="hashtag.name"
             class="intel-result-card"
         >
@@ -54,10 +58,10 @@ const { t } = useI18n();
                 <button
                     type="button"
                     class="intel-action"
-                    @click="toggleHashtagStatuses(hashtag.name)"
+                    @click="state.timeline.toggle()"
                 >
                     {{
-                        ensureHashtagDetailsState(hashtag.name).open
+                        state.timeline.open
                             ? t('mastodon.hashtags.hidePosts')
                             : t('mastodon.hashtags.showPosts')
                     }}
@@ -84,38 +88,30 @@ const { t } = useI18n();
                 </div>
             </div>
 
-            <div
-                v-if="ensureHashtagDetailsState(hashtag.name).open"
-                class="intel-subsection mt-3"
-            >
+            <div v-if="state.timeline.open" class="intel-subsection mt-3">
                 <p
-                    v-if="ensureHashtagDetailsState(hashtag.name).loading"
+                    v-if="state.timeline.loading"
                     class="text-xs text-muted-foreground"
                 >
                     {{ t('mastodon.comments.loading') }}
                 </p>
 
                 <p
-                    v-else-if="ensureHashtagDetailsState(hashtag.name).error"
+                    v-else-if="state.timeline.error"
                     class="text-xs break-words text-destructive"
                 >
-                    {{ ensureHashtagDetailsState(hashtag.name).error }}
+                    {{ state.timeline.error }}
                 </p>
 
                 <div v-else class="space-y-3">
-                    <MastodonHashtagSummaryGrid
-                        :state="ensureHashtagDetailsState(hashtag.name)"
-                    />
+                    <MastodonHashtagSummaryGrid :state="state.summary" />
 
                     <p class="text-[11px] text-muted-foreground">
                         {{ t('mastodon.hashtags.sampleNote') }}
                     </p>
 
                     <div
-                        v-if="
-                            ensureHashtagDetailsState(hashtag.name)
-                                .uniqueAccounts.length > 0
-                        "
+                        v-if="state.summary.uniqueAccounts.length > 0"
                         class="space-y-2"
                     >
                         <div class="intel-subsection-title">
@@ -123,9 +119,7 @@ const { t } = useI18n();
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <a
-                                v-for="account in ensureHashtagDetailsState(
-                                    hashtag.name
-                                ).uniqueAccounts"
+                                v-for="account in state.summary.uniqueAccounts"
                                 :key="`${hashtag.name}-account-${account.id}`"
                                 :href="account.url || '#'"
                                 target="_blank"
@@ -138,10 +132,7 @@ const { t } = useI18n();
                     </div>
 
                     <div
-                        v-if="
-                            ensureHashtagDetailsState(hashtag.name)
-                                .instanceDomains.length > 0
-                        "
+                        v-if="state.summary.instanceDomains.length > 0"
                         class="space-y-2"
                     >
                         <div class="intel-subsection-title">
@@ -149,9 +140,7 @@ const { t } = useI18n();
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <span
-                                v-for="domain in ensureHashtagDetailsState(
-                                    hashtag.name
-                                ).instanceDomains"
+                                v-for="domain in state.summary.instanceDomains"
                                 :key="`${hashtag.name}-domain-${domain}`"
                                 class="intel-pill-accent"
                             >
@@ -166,42 +155,28 @@ const { t } = useI18n();
                         </div>
 
                         <p
-                            v-if="
-                                ensureHashtagDetailsState(hashtag.name).statuses
-                                    .length === 0
-                            "
+                            v-if="state.timeline.items.length === 0"
                             class="text-xs text-muted-foreground"
                         >
                             {{ t('mastodon.hashtags.emptyPosts') }}
                         </p>
 
                         <MastodonStatusCard
-                            v-for="status in ensureHashtagDetailsState(
-                                hashtag.name
-                            ).statuses"
+                            v-for="status in state.timeline.items"
                             :key="`${hashtag.name}-status-${status.id}`"
                             :status="status"
                             :format-date="formatDate"
                             compact
                         />
 
-                        <div
-                            v-if="
-                                ensureHashtagDetailsState(hashtag.name).hasMore
-                            "
-                            class="pt-1"
-                        >
+                        <div v-if="state.timeline.hasMore" class="pt-1">
                             <button
-                                :disabled="
-                                    ensureHashtagDetailsState(hashtag.name)
-                                        .loadingMore
-                                "
+                                :disabled="state.timeline.loadingMore"
                                 class="intel-expand-button"
-                                @click="loadMoreHashtagStatuses(hashtag.name)"
+                                @click="state.timeline.loadMore()"
                             >
                                 {{
-                                    ensureHashtagDetailsState(hashtag.name)
-                                        .loadingMore
+                                    state.timeline.loadingMore
                                         ? t('mastodon.search.loadingMore')
                                         : t('mastodon.search.loadMore')
                                 }}

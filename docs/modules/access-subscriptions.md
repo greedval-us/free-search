@@ -4,6 +4,8 @@
 
 Plans `free`, `plus`, `pro` и resource limits определены в `config/access.php`. По умолчанию Free получает по одному запросу в день на защищённые ресурсы; значения можно переопределить через `ACCESS_*_DAILY_LIMIT`. `admin` и `moderator` account types обходят quotas.
 
+Сводка `auth.access.features` и страница подписки используют те же `AccessPolicyResolver` и `PlanQuotaResolver`, что и проверка доступа. Если тип аккаунта входит в `access.bypass_account_types`, каждая запись содержит `unlimited=true` и `allowed=true`. Панель пользователя и MoonShine отображают «Без лимита». Название тарифа и числовые лимиты по-прежнему описывают подписку. Для остальных пользователей `unlimited=false`.
+
 `EnsureFeatureAccess` разрешает page/tab inspection либо consume для counting route. Counting usage атомарно учитывается в `feature_usage_daily`. При нулевом plan limit JSON получает 403, при исчерпанной quota — 429; HTML request перенаправляется в billing.
 
 Не каждый module endpoint платный: Search в social modules в основном только throttled, а Analytics/Parser защищены. Источник истины — `protected_routes` и `page_resources`, не наличие middleware на родительской page.
@@ -13,6 +15,8 @@ Plans `free`, `plus`, `pro` и resource limits определены в `config/a
 HTML-отчёты читают только `ReportSnapshotStore`: ключ включает пользователя, модуль и нормализованные параметры анализа. Повторный просмотр или скачивание не расходует квоту и не обращается к внешнему сервису. При отсутствии результата возвращается HTTP 410 с локализованной ошибкой. TTL задаётся `REPORT_SNAPSHOT_TTL_SECONDS` (по умолчанию 3600); очистка кэша также делает отчёты недоступными. Это отдельное хранилище, не меняющее семидневный срок хранения выгрузок парсеров.
 
 ## Subscriptions
+
+Для `activeSubscription` сначала отбираются записи со статусом `active` и сроком `starts_at <= сейчас < ends_at`. Среди них выбирается максимальная дата окончания, при совпадении дат — наибольший ID. Это правило применяется и в фильтрах пользователей MoonShine. Будущая или отменённая запись не скрывает текущую подписку.
 
 `User.currentPlan()` выбирает активную subscription по time window; без неё используется Free. Billing page показывает account summary и принимает one-time activation token. Новый код по умолчанию можно активировать в течение 30 дней с момента создания. Дата окончания подписки вычисляется от момента активации по сохранённому полю `duration_days` (по умолчанию 30 дней). Для ручного назначения плана в админке также действует срок 30 дней. Уже назначенные даты окончания не пересчитываются.
 

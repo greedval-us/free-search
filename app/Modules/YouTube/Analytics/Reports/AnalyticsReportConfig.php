@@ -2,23 +2,17 @@
 
 namespace App\Modules\YouTube\Analytics\Reports;
 
-use App\Support\Reports\ReportQueueSafety;
-use App\Support\Reports\Scheduling\AnalyticsReportQueueConfig;
+use App\Models\YouTubeAnalyticsSchedule;
+use App\Support\Reports\Scheduling\SocialReportConfig;
 
-final class AnalyticsReportConfig implements AnalyticsReportQueueConfig
+final class AnalyticsReportConfig extends SocialReportConfig
 {
-    public function __construct(private readonly ReportQueueSafety $queues) {}
+    public const MODULE = 'youtube';
 
-    public function integer(string $key): int
-    {
-        return max(1, (int) config('youtube_analytics_reports.'.$key));
-    }
+    public const SCHEDULE = YouTubeAnalyticsSchedule::class;
 
-    public function ensureQueue(): void
+    public static function error(string $reason): AnalyticsReportException
     {
-        if (! $this->queues->supports((string) config('youtube_analytics_reports.queue.connection'),
-            $this->integer('queue.timeout'), $this->integer('lease_seconds'))) {
-            throw new AnalyticsReportException('queue_unavailable');
-        }
+        return new AnalyticsReportException($reason);
     }
 }

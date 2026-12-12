@@ -3,7 +3,6 @@
 namespace App\Modules\Telegram\Analytics;
 
 use App\Modules\Telegram\Support\TelegramConfig;
-use Carbon\Carbon;
 
 class TelegramAnalyticsSummaryBuilder
 {
@@ -31,59 +30,22 @@ class TelegramAnalyticsSummaryBuilder
         ?string $timezone = null
     ): array {
         $timezone ??= $this->config->timezone();
-        $totals = $this->initialTotals();
-        $authorIds = [];
-        $mediaCounts = [];
-        $reactionCounts = [];
-        $topPosts = [];
+        $aggregate = new TelegramAnalyticsAggregate($timeline, $groupBy, $timezone, $this->config->analyticsTopDistributionLimit());
+        $topPosts = new TelegramAnalyticsTopPosts($this->config->analyticsTopPostsLimit(), $this->postMetricsBuilder);
         $authorStats = [];
         $authorDailyStats = [];
         $hourlyActivity = array_fill(0, 24, 0);
-        $funnelCandidates = [];
-        $fraudPosts = [];
+        $posts = [];
 
         foreach ($items as $item) {
             $messageMetrics = $this->postMetricsBuilder->extractMessageMetrics($item);
             $timestamp = $messageMetrics['date'];
 
             $this->audienceCalculator->accumulateHourActivity($hourlyActivity, $timestamp, $timezone);
-            $this->accumulateTimeline(
-                $timeline,
-                $groupBy,
-                $timestamp,
-                $messageMetrics['views'],
-                $messageMetrics['forwards'],
-                $messageMetrics['replies'],
-                $messageMetrics['reactions'],
-                $messageMetrics['gifts'],
-                $messageMetrics['mediaType'],
-                $timezone
-            );
-
-            $this->accumulateTotals($totals, $messageMetrics);
-            $this->accumulateReactionDistribution($reactionCounts, $item);
-            $this->accumulateMediaDistribution($mediaCounts, $messageMetrics['mediaType']);
-            $funnelCandidates[] = [
-                'views' => $messageMetrics['views'],
-                'interactions' => $messageMetrics['interactions'],
-                'reactions' => $messageMetrics['reactions'],
-            ];
+            $aggregate->add($item, $messageMetrics);
+            $topPosts->add($item, $messageMetrics, $weights);
 
             $authorContext = $this->opinionLeadersBuilder->resolveContext($item);
-            $authorKey = $authorContext['authorKey'];
-            if (is_string($authorKey) && $authorKey !== '') {
-                $authorIds[$authorKey] = true;
-            }
-
-            $score = $this->postMetricsBuilder->calculateScore(
-                $messageMetrics['views'],
-                $messageMetrics['forwards'],
-                $messageMetrics['replies'],
-                $messageMetrics['reactions'],
-                $messageMetrics['gifts'],
-                $weights
-            );
-
             $this->opinionLeadersBuilder->accumulate(
                 $authorStats,
                 $authorDailyStats,
@@ -97,8 +59,8 @@ class TelegramAnalyticsSummaryBuilder
                 $timezone
             );
 
-            $topPosts[] = $this->postMetricsBuilder->buildTopPostRow($item, $messageMetrics, $score);
-            $fraudPosts[] = [
+            // Both calculators read the same full sample, independently of the ranking limit.
+            $posts[] = [
                 'id' => (int) ($item['id'] ?? 0),
                 'date' => $messageMetrics['date'],
                 'message' => trim((string) ($item['message'] ?? '')),
@@ -112,22 +74,17 @@ class TelegramAnalyticsSummaryBuilder
             ];
         }
 
-        ksort($timeline);
-        $totals['uniqueAuthors'] = count($authorIds);
-
-        $this->finalizeTotals($totals);
-        usort($topPosts, static fn (array $left, array $right): int => $right['score'] <=> $left['score']);
-
+        $totals = $aggregate->totals(count($authorStats));
+        $timelineValues = $aggregate->timeline();
         $opinionLeaders = $this->opinionLeadersBuilder->buildLeaders($authorStats);
         $opinionLeaderKeys = array_map(
             static fn (array $leader): string => (string) ($leader['authorKey'] ?? ''),
             $opinionLeaders
         );
 
-        $timelineValues = array_values($timeline);
-        $funnel = $this->funnelCalculator->build($funnelCandidates);
+        $funnel = $this->funnelCalculator->build($posts);
         $audience = $this->audienceCalculator->build($authorStats, (int) $totals['messages'], $hourlyActivity);
-        $fraudSignals = $this->fraudCalculator->build($fraudPosts, $timelineValues, $totals, $audience);
+        $fraudSignals = $this->fraudCalculator->build($posts, $timelineValues, $totals, $audience);
 
         return [
             'totals' => $totals,
@@ -135,184 +92,12 @@ class TelegramAnalyticsSummaryBuilder
             'audience' => $audience,
             'fraudSignals' => $fraudSignals,
             'timeline' => $timelineValues,
-            'topMedia' => $this->buildDistribution($mediaCounts),
-            'topReactions' => $this->buildDistribution($reactionCounts),
-            'topPosts' => array_slice($topPosts, 0, $this->topPostsLimit()),
+            'topMedia' => $aggregate->topMedia(),
+            'topReactions' => $aggregate->topReactions(),
+            'topPosts' => $topPosts->rows(),
             'opinionLeaders' => $opinionLeaders,
             'opinionLeadersDaily' => $this->opinionLeadersBuilder->buildLeadersDaily($authorDailyStats, $opinionLeaderKeys),
             'chatUsername' => $chatUsername,
         ];
-    }
-
-    /**
-     * @return array{
-     *     messages: int,
-     *     views: int,
-     *     forwards: int,
-     *     replies: int,
-     *     reactions: int,
-     *     gifts: int,
-     *     mediaPosts: int,
-     *     uniqueAuthors: int,
-     *     avgViewsPerPost: float,
-     *     avgInteractionsPerPost: float
-     * }
-     */
-    private function initialTotals(): array
-    {
-        return [
-            'messages' => 0,
-            'views' => 0,
-            'forwards' => 0,
-            'replies' => 0,
-            'reactions' => 0,
-            'gifts' => 0,
-            'mediaPosts' => 0,
-            'uniqueAuthors' => 0,
-            'avgViewsPerPost' => 0.0,
-            'avgInteractionsPerPost' => 0.0,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $totals
-     * @param array{
-     *     views: int,
-     *     forwards: int,
-     *     replies: int,
-     *     reactions: int,
-     *     gifts: int,
-     *     mediaType: string
-     * } $messageMetrics
-     */
-    private function accumulateTotals(array &$totals, array $messageMetrics): void
-    {
-        $totals['messages']++;
-        $totals['views'] += $messageMetrics['views'];
-        $totals['forwards'] += $messageMetrics['forwards'];
-        $totals['replies'] += $messageMetrics['replies'];
-        $totals['reactions'] += $messageMetrics['reactions'];
-        $totals['gifts'] += $messageMetrics['gifts'];
-        $totals['mediaPosts'] += $messageMetrics['mediaType'] !== 'none' ? 1 : 0;
-    }
-
-    /**
-     * @param  array<string, mixed>  $totals
-     */
-    private function finalizeTotals(array &$totals): void
-    {
-        if ((int) $totals['messages'] <= 0) {
-            return;
-        }
-
-        $messages = (int) $totals['messages'];
-        $totals['avgViewsPerPost'] = round(((int) $totals['views']) / $messages, 2);
-        $totals['avgInteractionsPerPost'] = round(
-            (((int) $totals['forwards']) + ((int) $totals['replies']) + ((int) $totals['reactions']) + ((int) $totals['gifts'])) / $messages,
-            2
-        );
-    }
-
-    /**
-     * @param  array<string, int>  $mediaCounts
-     */
-    private function accumulateMediaDistribution(array &$mediaCounts, string $mediaType): void
-    {
-        if ($mediaType === 'none') {
-            return;
-        }
-
-        $mediaCounts[$mediaType] = ($mediaCounts[$mediaType] ?? 0) + 1;
-    }
-
-    /**
-     * @param  array<string, int>  $reactionCounts
-     * @param  array<string, mixed>  $item
-     */
-    private function accumulateReactionDistribution(array &$reactionCounts, array $item): void
-    {
-        foreach ($item['reactions'] ?? [] as $reaction) {
-            $count = max(0, (int) ($reaction['count'] ?? 0));
-            $reactionLabel = trim((string) ($reaction['emoji'] ?? $reaction['key'] ?? 'Reaction'));
-
-            if ($reactionLabel === '') {
-                $reactionLabel = 'Reaction';
-            }
-
-            $reactionCounts[$reactionLabel] = ($reactionCounts[$reactionLabel] ?? 0) + $count;
-        }
-    }
-
-    /**
-     * @param  array<string, array<string, mixed>>  $timeline
-     */
-    private function accumulateTimeline(
-        array &$timeline,
-        string $groupBy,
-        int $timestamp,
-        int $views,
-        int $forwards,
-        int $replies,
-        int $reactions,
-        int $gifts,
-        string $mediaType,
-        string $timezone
-    ): void {
-        $bucketKey = $this->bucketKey($timestamp, $groupBy, $timezone);
-        if ($bucketKey === null || ! isset($timeline[$bucketKey])) {
-            return;
-        }
-
-        $timeline[$bucketKey]['messages']++;
-        $timeline[$bucketKey]['views'] += $views;
-        $timeline[$bucketKey]['forwards'] += $forwards;
-        $timeline[$bucketKey]['replies'] += $replies;
-        $timeline[$bucketKey]['reactions'] += $reactions;
-        $timeline[$bucketKey]['gifts'] += $gifts;
-        $timeline[$bucketKey]['media'] += $mediaType !== 'none' ? 1 : 0;
-        $timeline[$bucketKey]['interactions'] += $forwards + $replies + $reactions + $gifts;
-    }
-
-    /**
-     * @param  array<string, int>  $counts
-     * @return array<int, array<string, mixed>>
-     */
-    private function buildDistribution(array $counts): array
-    {
-        arsort($counts);
-        $total = array_sum($counts);
-        $distribution = [];
-
-        foreach (array_slice($counts, 0, $this->topDistributionLimit(), true) as $label => $count) {
-            $distribution[] = [
-                'key' => $label,
-                'label' => $label,
-                'count' => $count,
-                'share' => $total > 0 ? round(($count / $total) * 100, 1) : 0,
-            ];
-        }
-
-        return $distribution;
-    }
-
-    private function bucketKey(int $timestamp, string $groupBy, string $timezone): ?string
-    {
-        if ($groupBy !== 'hour' && $groupBy !== 'day') {
-            return null;
-        }
-
-        return $groupBy === 'hour'
-            ? Carbon::createFromTimestamp($timestamp, $timezone)->format('Y-m-d H:00')
-            : Carbon::createFromTimestamp($timestamp, $timezone)->format('Y-m-d');
-    }
-
-    private function topPostsLimit(): int
-    {
-        return $this->config->analyticsTopPostsLimit();
-    }
-
-    private function topDistributionLimit(): int
-    {
-        return $this->config->analyticsTopDistributionLimit();
     }
 }

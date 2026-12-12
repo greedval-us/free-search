@@ -171,30 +171,17 @@ export const useSiteIntelAnalyticsViewModel = (
         ];
     });
 
-    const recommendationImpact = (key: string) => {
-        const points: Record<string, number> = {
-            improve_security_headers: 10,
-            enforce_https: 12,
-            renew_ssl_certificate: 9,
-            configure_email_security: 8,
-            review_dns_configuration: 7,
-            renew_domain_early: 6,
-            check_whois_visibility: 4,
-            maintain_current_posture: 0,
-        };
-
-        return points[key] ?? 3;
-    };
-
     const recommendationsWithImpact = computed(() => {
         if (!result.value) {
             return [];
         }
 
-        return result.value.overview.recommendations.map((item) => ({
+        const { recommendations, recommendationImpact } = result.value.overview;
+
+        return recommendations.map((item) => ({
             key: item,
             label: recommendationLabel(item),
-            impact: recommendationImpact(item),
+            impact: recommendationImpact?.[item] ?? 0,
         }));
     });
 

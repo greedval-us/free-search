@@ -16,7 +16,7 @@ class ParserRun extends Model
 
     public const PROGRESS_MAX = 100;
 
-    protected $hidden = ['source_request_count'];
+    protected $hidden = ['source_request_count', 'history_summary'];
 
     protected $fillable = [
         'run_id',
@@ -29,6 +29,7 @@ class ParserRun extends Model
         'file_disk',
         'file_path',
         'file_size_bytes',
+        'history_summary',
         'started_at',
         'last_activity_at',
         'finished_at',
@@ -44,6 +45,7 @@ class ParserRun extends Model
             'progress' => 'integer',
             'source_request_count' => 'integer',
             'file_size_bytes' => 'integer',
+            'history_summary' => 'encrypted:array',
             'started_at' => 'datetime',
             'last_activity_at' => 'datetime',
             'finished_at' => 'datetime',

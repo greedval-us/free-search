@@ -2,28 +2,22 @@
 
 namespace App\Modules\Mastodon\Analytics\Reports;
 
-use App\Support\Reports\ReportQueueSafety;
-use App\Support\Reports\Scheduling\AnalyticsReportQueueConfig;
+use App\Models\MastodonAnalyticsSchedule;
+use App\Support\Reports\Scheduling\SocialReportConfig;
 
-final class AnalyticsReportConfig implements AnalyticsReportQueueConfig
+final class AnalyticsReportConfig extends SocialReportConfig
 {
-    public function __construct(private readonly ReportQueueSafety $queues) {}
+    public const MODULE = 'mastodon';
+
+    public const SCHEDULE = MastodonAnalyticsSchedule::class;
+
+    public static function error(string $reason): AnalyticsReportException
+    {
+        return new AnalyticsReportException($reason);
+    }
 
     public function maxAccounts(): int
     {
         return $this->integer('max_accounts');
-    }
-
-    public function integer(string $key): int
-    {
-        return max(1, (int) config('mastodon_analytics_reports.'.$key));
-    }
-
-    public function ensureQueue(): void
-    {
-        if (! $this->queues->supports((string) config('mastodon_analytics_reports.queue.connection'),
-            $this->integer('queue.timeout'), $this->integer('lease_seconds'))) {
-            throw new AnalyticsReportException('queue_unavailable');
-        }
     }
 }
