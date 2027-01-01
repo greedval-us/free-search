@@ -25,6 +25,7 @@ session-pool.state
 /.osp/
 /.agents/
 /.codex/
+/.codex-rules/
 /.claude/
 /.cursor/
 /.idea/
